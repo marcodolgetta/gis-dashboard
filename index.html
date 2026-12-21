@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live GIS dashboard</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#16191c;--panel:#20252a;--line:#333a41;--ink:#e9edf0;--mute:#98a2ab;--red:#e8251a;--steel:#d5dbe0}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+h1{font:600 18px/1 "Inter Tight",Inter,sans-serif;margin:0 auto 0 0}
+button,select,input{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-height:34px}
+button{cursor:pointer}button:hover{border-color:var(--mute)}button.on{background:var(--steel);color:#111;border-color:var(--steel)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+#grid{flex:1;display:grid;gap:4px;padding:4px}
+#grid.l1{grid-template:1fr/1fr}#grid.l2{grid-template:1fr/1fr 1fr}#grid.l4{grid-template:1fr 1fr/1fr 1fr}#grid.l3{grid-template:1fr 1fr/2fr 1fr}#grid.l3 .pane:first-child{grid-row:span 2}
+@media(max-width:800px){#grid.l2,#grid.l3,#grid.l4{grid-template:none;grid-auto-rows:minmax(320px,1fr);overflow:auto}#grid.l3 .pane:first-child{grid-row:auto}}
+.pane{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.bar{display:flex;gap:6px;align-items:center;padding:4px 6px;background:var(--panel);border-bottom:1px solid var(--line)}
+.bar select{min-height:28px;padding:2px 6px}.bar button{min-height:28px;padding:2px 8px}
+.bar .st{margin-left:auto;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.map{flex:1;background:#0d1013}
+.leaflet-container{font:13px/1.4 Inter,sans-serif}
+.leaflet-control-layers{background:var(--panel)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
+.leaflet-control-layers-expanded{max-height:60vh;overflow:auto}
+.leaflet-control-layers label{margin:3px 0}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--ink)}
+.leaflet-popup-content b{color:#fff}
+.leaflet-control-attribution{background:rgba(22,25,28,.8)!important;color:var(--mute)!important}.leaflet-control-attribution a{color:var(--steel)!important}
+.plane{color:#ffd23f;filter:drop-shadow(0 0 1px #000)}
+.sat{width:8px;height:8px;border-radius:50%;border:1px solid #000}
+.radarctl{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px;color:var(--ink);display:flex;gap:6px;align-items:center}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;max-width:520px;width:92vw}
+dialog label{display:block;margin:10px 0 4px;color:var(--mute)}dialog input{width:100%}
+dialog p{color:var(--mute);margin:6px 0}
+nav.tabs{display:flex;gap:4px}
+body.cams #grid,body.cams .lay{display:none}#cams{display:none;flex:1;min-height:0;grid-template-columns:250px minmax(0,1fr)}body.cams #cams{display:grid}
+#side{border-right:1px solid var(--line);overflow:auto;padding:10px}#side h3{font:600 13px Inter,sans-serif;color:var(--mute);margin:14px 4px 6px}#side h3:first-child{margin-top:2px}
+#side button.pick{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 8px;min-height:32px;border-radius:6px}#side button.pick:hover{background:var(--panel)}#side button.pick.on{background:var(--steel);color:#111}
+#side .area{display:flex;gap:6px;margin:2px 4px 8px}#side .area select{flex:1;min-height:30px;padding:2px 6px}
+#addYt{display:flex;gap:6px;margin:6px 4px}#addYt input{flex:1;min-height:32px;padding:4px 8px}#addYt button{min-height:32px}
+#camMain{overflow:auto;padding:12px}#camHead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:10px}#camHead h2{font:600 22px/1.1 'Inter Tight',sans-serif;margin:0}#camHead span{color:var(--mute)}
+#player{display:none;background:#000;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:12px;position:relative}#player.on{display:block}
+#player iframe,#player img{display:block;width:100%;aspect-ratio:16/9;max-height:64vh;border:0;object-fit:contain;background:#000}
+#player .pbar{display:flex;gap:10px;align-items:center;padding:6px 10px;background:var(--panel);font-size:13px}#player .pbar b{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#player a{color:var(--steel)}
+#camGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;text-align:left;padding:0;color:var(--ink);display:flex;flex-direction:column}
+.card:hover{border-color:var(--mute)}.card .im{aspect-ratio:16/9;background:#0d1013 center/cover no-repeat;position:relative}
+.card .im iframe{width:100%;height:100%;border:0;pointer-events:none}.card .tx{padding:7px 9px;font-size:13px}.card .tx b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card .tx span{color:var(--mute);font-size:12px}
+.badge{position:absolute;top:6px;left:6px;background:var(--red);color:#fff;font:600 11px Inter,sans-serif;padding:2px 6px;border-radius:4px}
+.card .rm{position:absolute;top:6px;right:6px;min-height:26px;padding:0 8px;font-size:12px;background:rgba(0,0,0,.7)}
+.empty{color:var(--mute);padding:30px 4px}
+@media(max-width:800px){#cams{grid-template-columns:1fr;grid-template-rows:auto 1fr}#side{border-right:0;border-bottom:1px solid var(--line);max-height:38vh}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Live GIS dashboard <small style="font:500 12px Inter,sans-serif;color:var(--mute)">v9</small></h1>
+  <nav class="tabs"><button id="tabMaps" class="on">Maps</button><button id="tabCams">Live cams</button></nav>
+  <span class="lay" style="color:var(--mute)">Layout</span>
+  <span class="lay"><button data-l="1">1</button> <button data-l="2">2</button> <button data-l="3">3</button> <button data-l="4">4</button></span>
+  <button id="setBtn">Settings</button>
+</header>
+<div id="grid"></div>
+<div id="cams">
+  <aside id="side"></aside>
+  <section id="camMain">
+    <div id="camHead"><h2 id="camTitle">Live cams</h2><span id="camSub"></span></div>
+    <div id="player"><div id="pview"></div><div class="pbar"><b id="ptitle"></b><span id="plinks"></span><button id="pclose">Close</button></div></div>
+    <div id="camGrid"></div>
+  </section>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <h2 style="margin:0 0 6px;font:600 18px 'Inter Tight',sans-serif">Settings</h2>
+    <label for="home">Home location (lat, lon, zoom)</label>
+    <input id="home" placeholder="39.5, -98.35, 7">
+    <p>Or pan any map to your area and press "Set home" on its bar.</p>
+    <label for="owm">OpenWeatherMap API key (optional: clouds, wind, temperature layers)</label>
+    <input id="owm" placeholder="free key from openweathermap.org" autocomplete="off">
+    <label for="windy">Windy Webcams API key (free: city and nature cams)</label>
+    <input id="windy" placeholder="key from api.windy.com/keys" autocomplete="off">
+    <p>Sign in at <a style="color:var(--steel)" href="https://api.windy.com/keys" target="_blank" rel="noopener">api.windy.com/keys</a> and create a key for the Webcams API.</p>
+    <label for="firms">NASA FIRMS map key (free: wildfire layers)</label>
+    <input id="firms" placeholder="32-character key" autocomplete="off">
+    <p>Get one at <a style="color:var(--steel)" href="https://firms.modaps.eosdis.nasa.gov/api/map_key/" target="_blank" rel="noopener">firms.modaps.eosdis.nasa.gov/api/map_key</a> (just an email address).</p>
+    <label for="firmsDays">Wildfire period</label>
+    <select id="firmsDays" style="width:100%"><option value="24">Last 24 hours</option><option value="48">Last 48 hours</option><option value="72">Last 72 hours</option><option value="7">Last 7 days</option></select>
+    <label for="flightInt">Flight refresh, seconds</label>
+    <input id="flightInt" type="number" min="10" value="20">
+    <label for="impCode">Move settings to another browser or the hosted site</label>
+    <div style="display:flex;gap:6px"><input id="impCode" placeholder="Paste a settings code here, then Save" autocomplete="off"><button type="button" id="expBtn">Copy my code</button></div>
+    <p id="cfgNote"></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button value="cancel">Cancel</button><button id="saveSet" value="ok">Save</button></div>
+  </form>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
+<script>
+{
+/* ---------- settings ---------- */
+const store={get(k,d){try{const v=localStorage.getItem('gisdash.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('gisdash.'+k,JSON.stringify(v))}catch(e){}}};
+const S={home:store.get('home',[39.5,-98.35,5]),owm:store.get('owm',''),flightInt:store.get('flightInt',20),firms:store.get('firms',''),windy:store.get('windy',''),firmsDays:store.get('firmsDays','24')};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const yday=()=>{const d=new Date(Date.now()-864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+/* ---------- base maps ---------- */
+const esri=(svc,o={})=>L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${svc}/MapServer/tile/{z}/{y}/{x}`,{maxZoom:19,maxNativeZoom:16,attribution:'Basemap &copy; Esri',...o});
+const BASES={
+  'Dark':()=>L.layerGroup([esri('Canvas/World_Dark_Gray_Base'),esri('Canvas/World_Dark_Gray_Reference',{zIndex:3})]),
+  'Streets':()=>esri('World_Street_Map',{maxNativeZoom:19}),
+  'Satellite photo (Esri)':()=>L.layerGroup([esri('World_Imagery',{maxNativeZoom:19}),esri('Reference/World_Boundaries_and_Places',{zIndex:3})]),
+  'Topo':()=>esri('World_Topo_Map',{maxNativeZoom:19}),
+  'Light gray':()=>L.layerGroup([esri('Canvas/World_Light_Gray_Base'),esri('Canvas/World_Light_Gray_Reference',{zIndex:3})]),
+  'OpenStreetMap (needs serve.py)':()=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}),
+  'NASA MODIS yesterday':()=>gibs('MODIS_Terra_CorrectedReflectance_TrueColor',yday(),'jpg',9),
+  'NASA VIIRS yesterday':()=>gibs('VIIRS_SNPP_CorrectedReflectance_TrueColor',yday(),'jpg',9),
+  'NASA night lights':()=>gibs('VIIRS_Black_Marble','2016-01-01','png',8)
+};
+function gibs(layer,date,ext,lvl){return L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${date}/GoogleMapsCompatible_Level${lvl}/{z}/{y}/{x}.${ext}`,{maxNativeZoom:lvl,maxZoom:19,attribution:'Imagery: NASA GIBS / EOSDIS'})}
+
+/* ---------- helper: a layer that polls while it is on the map ---------- */
+const Poll=L.LayerGroup.extend({
+  initialize(opts){L.LayerGroup.prototype.initialize.call(this);this.o=opts},
+  onAdd(map){L.LayerGroup.prototype.onAdd.call(this,map);this.map=map;POLLS.add(this);this.tick();this.t=setInterval(()=>this.tick(),this.o.every*1000);
+    if(this.o.onMove){this.mv=()=>{clearTimeout(this.d);this.d=setTimeout(()=>this.tick(),700)};map.on('moveend',this.mv)}},
+  onRemove(map){POLLS.delete(this);clearInterval(this.t);clearTimeout(this.d);if(this.mv)map.off('moveend',this.mv);this.o.cleanup?.(this);L.LayerGroup.prototype.onRemove.call(this,map);status(map,'')},
+  async tick(){if(this.busy&&Date.now()-this.busy<45000)return;this.busy=Date.now();if(this.map)this.map._stEvery=this.o.every;
+    try{await this.o.load(this,this.map)}catch(e){const m=e.name==='TimeoutError'||e.name==='AbortError'?'no answer (timed out), will retry':(e.message||'blocked');
+      status(this.map,this.o.name+': '+m+(PROXY?'':' · run serve.py to fix'),true);console.warn(this.o.name,e)}finally{this.busy=0}}
+});
+const POLLS=new Set();
+/* status line: remembers when it was last set and shows the age, turning red when the data is stale */
+function status(map,txt,err){if(!map)return;map._stTxt=txt;map._stAt=Date.now();map._stErr=!!err;drawStatus(map)}
+function drawStatus(map){const el=map._stEl;if(!el)return;const t=map._stTxt||'';if(!t){el.textContent='';return}
+  const age=Math.round((Date.now()-map._stAt)/1000),ago=age<5?'just now':age<90?age+' s ago':Math.round(age/60)+' min ago';
+  const stale=map._stErr||(map._stEvery&&age>map._stEvery*3+30);el.textContent=t+' · '+ago;el.title=el.textContent;el.style.color=stale?'#ff6b5e':''}
+setInterval(()=>maps.forEach(drawStatus),1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)POLLS.forEach(p=>p.tick())});
+/* tile layers whose images change over time: re-download every few minutes while shown */
+function refreshing(layer,minutes){const bust=()=>layer.setParams?layer.setParams({_t:Date.now()}):layer.setUrl(layer._url.replace(/([?&])_t=\d+/,'$1_t='+Date.now()));
+  layer.on('add',()=>{layer._rt=setInterval(bust,minutes*6e4)});layer.on('remove',()=>clearInterval(layer._rt));return layer}
+let PROXY=false;const ready=(location.protocol.startsWith('http')?fetch('/proxy/ping').then(r=>r.ok&&r.text()).then(t=>PROXY=t==='ok').catch(()=>{}):Promise.resolve());
+const via=u=>PROXY?'/proxy?url='+encodeURIComponent(u):u;
+const TO=()=>AbortSignal.timeout?AbortSignal.timeout(20000):undefined;
+async function getJSON(u){await ready;const r=await fetch(via(u),{signal:TO()});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+async function getText(u){await ready;const r=await fetch(via(u),{signal:TO()});if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}
+
+/* ---------- FLIGHTS ---------- */
+/* Zoomed in (view under ~250 nm): adsb.lol community feed (free, unfiltered).
+   Zoomed out: OpenSky Network for the visible box (anonymous: 400 credits/day, bigger boxes cost more). */
+const planeSVG=h=>`<svg width="20" height="20" viewBox="0 0 24 24" style="transform:rotate(${h||0}deg)"><path fill="currentColor" d="M12 2c.8 0 1.3.8 1.3 1.8V9l7.7 4.6v2l-7.7-2.3v4.5l2.2 1.7V21L12 20l-3.5 1v-1.5l2.2-1.7v-4.5L3 15.6v-2L10.7 9V3.8C10.7 2.8 11.2 2 12 2z"/></svg>`;
+const CR=map=>map._cr||(map._cr=L.canvas({padding:.3}));
+function flightLayer(){const mk=new Map();let icons=null,dr=null,osLast=0,src='';
+  const pop=a=>`<b>${esc(a.cs||a.id)}</b><br>${a.type?esc(a.type)+'<br>':''}${a.reg?'Reg '+esc(a.reg)+'<br>':''}Alt ${esc(a.alt??'?')} ft · ${esc(a.spd??'?')} kt · hdg ${esc(a.hdg!=null?Math.round(a.hdg):'?')}°`;
+  /* dead reckoning: between reports, slide each plane along its heading at its ground speed (max 2 min) */
+  const project=a=>{if(!a.spd||a.hdg==null||a.alt==='ground')return[a.lat,a.lon];const dt=Math.min(120,(Date.now()-a.t)/1000),d=a.spd*dt/3600/60,h=a.hdg*Math.PI/180;
+    return[a.lat+d*Math.cos(h),a.lon+d*Math.sin(h)/Math.max(.05,Math.cos(a.lat*Math.PI/180))]};
+  return new Poll({name:'Flights',every:S.flightInt,onMove:true,cleanup(){clearInterval(dr);dr=null;mk.clear();icons=null},async load(g,map){
+  const c=map.getCenter(),b=map.getBounds(),radNm=c.distanceTo(b.getNorthEast())/1852;let list,note='';
+  if(radNm<=250){
+    const la=c.lat.toFixed(3),ln=(((c.lng+540)%360)-180).toFixed(3),R=Math.max(5,Math.ceil(radNm));
+    const feeds=[['adsb.lol',`https://api.adsb.lol/v2/lat/${la}/lon/${ln}/dist/${R}`],['adsb.fi',`https://opendata.adsb.fi/api/v2/lat/${la}/lon/${ln}/dist/${R}`],['airplanes.live',`https://api.airplanes.live/v2/point/${la}/${ln}/${R}`]];
+    let d,err;for(const [nm,u] of feeds){try{d=await getJSON(u);src=nm;break}catch(e){err=e}}if(!d)throw err;const now=Date.now();
+    list=(d.ac||d.aircraft||[]).filter(a=>a.lat!=null).map(a=>({id:a.hex,cs:(a.flight||'').trim(),lat:a.lat,lon:a.lon,alt:a.alt_baro,spd:a.gs,hdg:a.track,type:a.t,reg:a.r,t:now-(a.seen_pos||0)*1000}));
+  }else{
+    if(Date.now()-osLast<60000)return;osLast=Date.now();note=' · world view refreshes every 60 s';
+    const s=b.getSouth().toFixed(2),n=b.getNorth().toFixed(2),w=Math.max(-180,b.getWest()).toFixed(2),e=Math.min(180,b.getEast()).toFixed(2);
+    const q=(b.getEast()-b.getWest()>=300)?'':`?lamin=${s}&lomin=${w}&lamax=${n}&lomax=${e}`;
+    const d=await getJSON('https://opensky-network.org/api/states/all'+q),now=Date.now();
+    list=(d.states||[]).filter(x=>x[6]!=null).map(x=>({id:x[0],cs:(x[1]||'').trim(),lat:x[6],lon:x[5],alt:x[7]!=null?Math.round(x[7]*3.281):(x[8]?'ground':null),spd:x[9]!=null?Math.round(x[9]*1.944):null,hdg:x[10],type:x[2],t:now-Math.max(0,(d.time-(x[3]||d.time)))*1000}));src='OpenSky';
+  }
+  const want=list.length<=900;if(want!==icons){g.clearLayers();mk.clear();icons=want}
+  const seen=new Set();
+  for(const a of list){seen.add(a.id);let m=mk.get(a.id);const ll=icons?project(a):[a.lat,a.lon];
+    if(m){m.setLatLng(ll);m.setPopupContent(pop(a));const svg=m.getElement?.()?.querySelector('svg');if(svg)svg.style.transform=`rotate(${a.hdg||0}deg)`}
+    else{m=icons?L.marker(ll,{icon:L.divIcon({className:'plane',html:planeSVG(a.hdg),iconSize:[20,20],iconAnchor:[10,10]})})
+                :L.circleMarker(ll,{renderer:CR(map),radius:2,color:'#ffd23f',weight:0,fillOpacity:.9});
+      m.bindPopup(pop(a));g.addLayer(m);mk.set(a.id,m)}
+    m._a=a}
+  for(const [id,m] of mk)if(!seen.has(id)){g.removeLayer(m);mk.delete(id)}
+  if(icons&&!dr)dr=setInterval(()=>{for(const m of mk.values())if(m._a)m.setLatLng(project(m._a))},1000);
+  if(!icons&&dr){clearInterval(dr);dr=null}
+  const air=list.filter(a=>a.alt!=='ground').length;status(map,`${list.length} aircraft (${air} airborne) · ${src}${note}`);
+}})}
+
+/* ---------- SATELLITES (CelesTrak TLEs + satellite.js) ---------- */
+const tleCache={};
+async function tles(group){if(tleCache[group]&&Date.now()-tleCache[group].t<6*36e5)return tleCache[group].v;
+  const txt=await getText(`https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=tle`);const L3=txt.trim().split(/\r?\n/),v=[];
+  for(let i=0;i+2<L3.length;i+=3)v.push({name:L3[i].trim(),rec:satellite.twoline2satrec(L3[i+1],L3[i+2])});tleCache[group]={t:Date.now(),v};return v}
+function satPos(rec,date){const pv=satellite.propagate(rec,date);if(!pv||!pv.position)return null;const gd=satellite.eciToGeodetic(pv.position,satellite.gstime(date));
+  const v=pv.velocity;return{lat:satellite.degreesLat(gd.latitude),lon:satellite.degreesLong(gd.longitude),alt:gd.height,spd:v?Math.hypot(v.x,v.y,v.z):null}}
+function splitTrack(pts){const segs=[[]];for(let i=0;i<pts.length;i++){if(i&&Math.abs(pts[i][1]-pts[i-1][1])>180)segs.push([]);segs.at(-1).push(pts[i])}return segs}
+function satLayer(group,color,cap){let sats=null,markers=[],track=null,sel=null;
+  return new Poll({name:'Satellites',every:2,cleanup(){markers=[];sats=null;track=null},async load(g,map){
+    if(!sats){sats=(await tles(group)).slice(0,cap||99999);g.clearLayers();
+      markers=sats.map(s=>{const m=L.circleMarker([0,0],{renderer:CR(map),radius:sats.length>500?2:4,color:'#000',weight:1,fillColor:color,fillOpacity:1});
+        m.bindPopup(()=>{const p=satPos(s.rec,new Date());return p?`<b>${esc(s.name)}</b><br>${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}<br>Alt ${Math.round(p.alt)} km${p.spd?' · '+p.spd.toFixed(2)+' km/s':''}`:esc(s.name)});
+        m.on('click',()=>{sel=s;drawTrack(g,s)});return m})}
+    const now=new Date();
+    sats.forEach((s,i)=>{const p=satPos(s.rec,now),m=markers[i];if(!p||isNaN(p.lat)){if(g.hasLayer(m))g.removeLayer(m);return}
+      m.setLatLng([p.lat,p.lon]);if(!g.hasLayer(m))g.addLayer(m)});
+    status(map,`${sats.length} satellites (${group}) · click one for its ground track`);
+    function drawTrack(g,s){if(track)g.removeLayer(track);const pts=[],t0=Date.now();
+      for(let m=-45;m<=95;m+=1){const p=satPos(s.rec,new Date(t0+m*6e4));if(p)pts.push([p.lat,p.lon])}
+      track=L.polyline(splitTrack(pts),{color,weight:2,opacity:.8,dashArray:'4 4'});g.addLayer(track)}
+  }})}
+
+/* ---------- DAY / NIGHT terminator ---------- */
+function sunPos(d){const n=d/864e5-10957.5,r=Math.PI/180;const Lm=(280.46+.9856474*n)%360,g=(357.528+.9856003*n)%360*r;
+  const lam=(Lm+1.915*Math.sin(g)+.02*Math.sin(2*g))*r,eps=(23.439-4e-7*n)*r;const dec=Math.asin(Math.sin(eps)*Math.sin(lam));
+  const ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam))/r;const gmst=(18.697374558+24.06570982441908*n)%24;
+  let lon=ra-gmst*15;lon=((lon+540)%360)-180;return{dec,lon}}
+function nightPoly(){const {dec,lon:sl}=sunPos(Date.now()),r=Math.PI/180,pts=[];
+  for(let x=-180;x<=180;x+=2){pts.push([Math.atan(-Math.cos((x-sl)*r)/Math.tan(dec))/r,x])}
+  const pole=dec>0?-90:90;return[[pole,-180],...pts,[pole,180]]}
+function nightLayer(){let poly;return new Poll({name:'Night',every:60,async load(g){if(poly)g.removeLayer(poly);
+  poly=L.polygon(nightPoly(),{stroke:false,fillColor:'#000814',fillOpacity:.38,interactive:false});g.addLayer(poly)}})}
+
+/* ---------- WEATHER RADAR ---------- */
+/* RainViewer global composite (free tier since Jan 2026: past 2 h, zoom ≤7, one colour scheme). */
+function rainLayer(){let frames=[],layers=[],idx=0,anim=null,ctl=null;
+  return new Poll({name:'RainViewer',every:300,cleanup(g){clearInterval(anim);anim=null;ctl?.remove();ctl=null},async load(g,map){
+    const d=await getJSON('https://api.rainviewer.com/public/weather-maps.json');frames=d.radar.past;g.clearLayers();
+    layers=frames.map(f=>L.tileLayer(`${d.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{maxNativeZoom:7,maxZoom:19,opacity:0,zIndex:5,attribution:'Weather data by <a href="https://www.rainviewer.com/">RainViewer</a>'}));
+    layers.forEach(l=>g.addLayer(l));idx=frames.length-1;show();
+    if(!ctl){ctl=L.control({position:'bottomright'});ctl.onAdd=()=>{const el=L.DomUtil.create('div','radarctl');el.innerHTML='<button>▶</button><span></span>';
+      L.DomEvent.disableClickPropagation(el);el.querySelector('button').onclick=e=>{if(anim){clearInterval(anim);anim=null;e.target.textContent='▶';idx=frames.length-1;show()}else{e.target.textContent='❚❚';anim=setInterval(()=>{idx=(idx+1)%frames.length;show()},600)}};return el};ctl.addTo(map)}
+    function show(){layers.forEach((l,i)=>l.setOpacity(i===idx?.7:0));const t=ctl?.getContainer?.()?.querySelector('span');if(t&&frames[idx])t.textContent='Radar '+new Date(frames[idx].time*1e3).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
+    show();status(map,'RainViewer radar, '+frames.length+' frames');
+  }})}
+/* US NEXRAD composite from Iowa Environmental Mesonet (updates every 5 min, full zoom) */
+function nexrad(){return refreshing(L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?_t='+Date.now(),{opacity:.7,zIndex:6,attribution:'NEXRAD via Iowa Environmental Mesonet'}),5)}
+function owm(layer){return refreshing(L.tileLayer(`https://tile.openweathermap.org/map/${layer}/{z}/{x}/{y}.png?appid=${encodeURIComponent(S.owm)}&_t=${Date.now()}`,{opacity:.8,zIndex:7,attribution:'&copy; OpenWeatherMap'}),10)}
+
+/* ---------- SCIENCE / HAZARDS ---------- */
+function quakeLayer(){return new Poll({name:'Earthquakes',every:120,async load(g,map){
+  const d=await getJSON('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson');g.clearLayers();
+  for(const f of d.features){const [lon,lat,dep]=f.geometry.coordinates,m=f.properties.mag??0;
+    g.addLayer(L.circleMarker([lat,lon],{radius:Math.max(3,m*3.2),color:'#fff',weight:1,fillColor:m>=5?'#e8251a':m>=3?'#ff8c1a':'#ffd23f',fillOpacity:.75})
+      .bindPopup(`<b>M ${esc(m.toFixed(1))}</b> ${esc(f.properties.place)}<br>${new Date(f.properties.time).toLocaleString()}<br>Depth ${esc(dep)} km<br><a href="${esc(f.properties.url)}" target="_blank" rel="noopener">USGS page</a>`))}
+  status(map,d.features.length+' earthquakes, last 24 h (USGS)');
+}})}
+function alertLayer(){const col={Extreme:'#b0007a',Severe:'#e8251a',Moderate:'#ff8c1a',Minor:'#ffd23f'};
+  return new Poll({name:'NWS alerts',every:180,async load(g,map){
+  const d=await getJSON('https://api.weather.gov/alerts/active?status=actual');g.clearLayers();let n=0;
+  for(const f of d.features){if(!f.geometry)continue;n++;const p=f.properties;
+    g.addLayer(L.geoJSON(f,{style:{color:col[p.severity]||'#7aa7ff',weight:1.5,fillOpacity:.18}}).bindPopup(`<b>${esc(p.event)}</b><br>${esc(p.headline)}<br><small>${esc(p.areaDesc)}</small>`))}
+  status(map,n+' mapped US weather alerts (NWS)');
+}})}
+
+/* ---------- WILDFIRES (NASA FIRMS, free MAP_KEY) ---------- */
+/* Map layer: FIRMS WMS images (no CORS issues, whole world). Clickable layer: FIRMS area CSV for the visible box. */
+/* main FIRMS host (same one the clickable layer uses); 512-px images = 4x fewer requests against the key's transaction limit */
+function firmsWMS(){return refreshing(L.tileLayer.wms(`https://firms.modaps.eosdis.nasa.gov/mapserver/wms/fires/${encodeURIComponent(S.firms)}/`,
+  {layers:'fires_viirs_'+S.firmsDays,format:'image/png',transparent:true,tileSize:512,zIndex:8,attribution:'Fires: NASA FIRMS'}),15)}
+function needKey(name,what){return new Poll({name,every:3600,async load(g,map){status(map,`${name}: add your free ${what} key in Settings, then the page reloads`)}})}
+function csvRows(txt){const [h,...r]=txt.trim().split(/\r?\n/),k=h.split(',');return r.map(l=>{const v=l.split(','),o={};k.forEach((n,i)=>o[n]=v[i]);return o})}
+function firmsPoints(){let lastB=null,lastT=0;return new Poll({name:'Wildfires',every:900,onMove:true,async load(g,map){
+  if(map.getZoom()<5){g.clearLayers();lastB=null;status(map,'Wildfires: zoom in (level 5+) for clickable hotspots');return}
+  /* fetch a box 50% bigger than the view; small pans inside it reuse the data instead of spending requests */
+  if(lastB&&lastB.contains(map.getBounds())&&Date.now()-lastT<880000)return;
+  const b=map.getBounds().pad(.5),area=[Math.max(-180,b.getWest()),Math.max(-90,b.getSouth()),Math.min(180,b.getEast()),Math.min(90,b.getNorth())].map(x=>x.toFixed(2)).join(',');
+  const days=S.firmsDays==='7'?7:Math.ceil(+S.firmsDays/24);
+  const srcs=['VIIRS_NOAA20_NRT','VIIRS_NOAA21_NRT','VIIRS_SNPP_NRT'];
+  const res=await Promise.all(srcs.map(s=>getText(`https://firms.modaps.eosdis.nasa.gov/api/area/csv/${encodeURIComponent(S.firms)}/${s}/${area}/${days}`).then(t=>/^latitude/.test(t)?csvRows(t).map(r=>({...r,src:s})):Promise.reject(new Error('FIRMS says: '+t.trim().slice(0,90))))));
+  lastB=b;lastT=Date.now();g.clearLayers();let n=0;
+  for(const r of res.flat()){const frp=+r.frp||0;n++;
+    g.addLayer(L.circleMarker([+r.latitude,+r.longitude],{renderer:CR(map),radius:Math.min(9,3+Math.sqrt(frp)/2),color:'#3a0a00',weight:1,fillColor:frp>50?'#ff2a00':frp>10?'#ff7b00':'#ffc400',fillOpacity:.9})
+      .bindPopup(`<b>Fire hotspot</b><br>${esc(r.acq_date)} ${esc(String(r.acq_time).padStart(4,'0').replace(/(..)(..)/,'$1:$2'))} UTC<br>Fire power ${esc(r.frp)} MW · ${esc(r.daynight==='N'?'night':'day')} pass<br>Confidence ${esc(r.confidence)} · ${esc(r.src.split('_')[1])}`))}
+  status(map,`${n} fire hotspots in view, last ${S.firmsDays==='7'?'7 days':S.firmsDays+' h'} (NASA FIRMS)`);
+}})}
+
+/* ---------- AURORA (NOAA SWPC OVATION 30–90 min forecast) ---------- */
+let auroraGrid=null;
+function auroraColor(p){if(p<3)return null;const t=Math.min(1,p/60);
+  const c=t<.5?[40+t*2*200,255,90-t*2*60]:[240,255-(t-.5)*2*200,30+(t-.5)*2*60];return[...c.map(Math.round),Math.round(90+t*150)]}
+function auroraImage(grid){const W=720,H=720,cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d'),im=ctx.createImageData(W,H),Y=85.0511*Math.PI/180,ymax=Math.log(Math.tan(Math.PI/4+Y/2));
+  for(let y=0;y<H;y++){const my=ymax-(y+.5)/H*2*ymax,lat=Math.round((2*Math.atan(Math.exp(my))-Math.PI/2)*180/Math.PI);
+    for(let x=0;x<W;x++){const lon=Math.round(-180+(x+.5)/W*360),gi=((lon%360)+360)%360,p=grid[gi*181+(lat+90)]||0,c=auroraColor(p);
+      if(c){const o=(y*W+x)*4;im.data.set(c,o)}}}
+  ctx.putImageData(im,0,0);return cv.toDataURL()}
+function auroraLayer(){let img=null,clk=null;return new Poll({name:'Aurora',every:600,cleanup(g){if(clk)g.map?.off('click',clk);clk=null},async load(g,map){
+  const [d,kp]=await Promise.all([getJSON('https://services.swpc.noaa.gov/json/ovation_aurora_latest.json'),getJSON('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json').catch(()=>null)]);
+  const grid=new Float32Array(360*181);for(const [lo,la,p] of d.coordinates)grid[lo*181+(la+90)]=p;auroraGrid=grid;
+  if(img)g.removeLayer(img);img=L.imageOverlay(auroraImage(grid),[[-85.0511,-180],[85.0511,180]],{opacity:.85,interactive:false,zIndex:9,attribution:'Aurora: NOAA SWPC OVATION'});g.addLayer(img);
+  if(!clk){clk=e=>{const ll=e.latlng.wrap(),lo=((Math.round(ll.lng)%360)+360)%360,la=Math.round(ll.lat);
+      L.popup().setLatLng(e.latlng).setContent(`Aurora chance overhead: <b>${Math.round(auroraGrid?.[lo*181+la+90]||0)}%</b><br><small>Visible near the horizon from ~500 km further away</small>`).openOn(map)};map.on('click',clk)}
+  const k=kp?.at?.(-1),kv=k?(k.estimated_kp??k.kp_index):null;
+  status(map,`Aurora forecast for ${new Date(d['Forecast Time']).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}${kv!=null?' · Kp '+(+kv).toFixed(1):''} · click map for % chance`);
+}})}
+
+/* ---------- WEBCAMS (Windy Webcams API v3, free key) ---------- */
+async function windy(q){if(!S.windy)throw new Error('add a Windy key in Settings');await ready;
+  const u='https://api.windy.com/webcams/api/v3/webcams?'+q;
+  const r=PROXY?await fetch('/proxy?url='+encodeURIComponent(u)+'&wk='+encodeURIComponent(S.windy)):await fetch(u,{headers:{'x-windy-api-key':S.windy}});
+  if(!r.ok)throw new Error('Windy HTTP '+r.status);return r.json()}
+const camById={};
+const embed=(p,k)=>{const v=p?.[k];return typeof v==='string'?v:(v&&v.available!==false?(v.embed||v.link||null):null)};
+function camInfo(w){camById[w.webcamId]=w;const live=embed(w.player,'live'),day=embed(w.player,'day');
+  return{id:w.webcamId,title:w.title,img:w.images?.current?.preview||w.images?.current?.thumbnail,live,src:live||day,page:w.urls?.detail,
+    where:[w.location?.city,w.location?.country].filter(Boolean).join(', '),upd:w.lastUpdatedOn}}
+window.gisWatch=id=>{const w=camById[id];if(w){showTab(true);Cams.play(camInfo(w))}};
+function camLayer(){return new Poll({name:'Webcams',every:540,onMove:true,async load(g,map){
+  if(map.getZoom()<6){g.clearLayers();status(map,'Webcams: zoom in to level 6+');return}
+  const c=map.getCenter().wrap(),rad=Math.min(250,Math.ceil(map.getCenter().distanceTo(map.getBounds().getNorthEast())/1000));
+  const d=await windy(`nearby=${c.lat.toFixed(3)},${c.lng.toFixed(3)},${rad}&limit=50&include=images,location,player,urls`);g.clearLayers();
+  for(const w of d.webcams||[]){const k=camInfo(w);if(!w.location)continue;
+    g.addLayer(L.circleMarker([w.location.latitude,w.location.longitude],{radius:6,color:'#fff',weight:1.5,fillColor:k.live?'#e8251a':'#2f8fff',fillOpacity:1})
+      .bindPopup(`<b>${esc(k.title)}</b>${k.live?' <span style="color:#ff6b5e">● live</span>':''}<br>${k.img?`<a href="${esc(k.page)}" target="_blank" rel="noopener"><img src="${esc(k.img)}" width="240" style="display:block;margin:6px 0;border-radius:4px"></a>`:''}<button onclick="gisWatch('${esc(k.id)}')">Watch</button> <a href="${esc(k.page)}" target="_blank" rel="noopener">Windy page</a>`,{maxWidth:260}))}
+  status(map,`${(d.webcams||[]).length} webcams in view (Windy) · red = live stream`);
+}})}
+
+/* ---------- overlay catalogue ---------- */
+const OVERLAYS={
+  'Flights (live)':flightLayer,
+  'Sats: space stations':()=>satLayer('stations','#5ce1e6'),
+  'Sats: brightest 100':()=>satLayer('visual','#ffffff'),
+  'Sats: weather':()=>satLayer('weather','#7bf57b'),
+  'Sats: GPS':()=>satLayer('gps-ops','#ff9df0'),
+  'Sats: Starlink (heavy)':()=>satLayer('starlink','#b5b5ff'),
+  'Rain radar (world)':rainLayer,
+  'NEXRAD radar (US)':nexrad,
+  'Weather alerts (US)':alertLayer,
+  'Earthquakes 24 h':quakeLayer,
+  'Day / night':nightLayer,
+  'Aurora forecast':auroraLayer,
+  'NASA cloud-top temp (yesterday)':()=>L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Cloud_Top_Temp_Day/default/${yday()}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,{maxNativeZoom:6,opacity:.7,attribution:'NASA GIBS'}),
+  'NASA land temp (yesterday)':()=>L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Land_Surface_Temp_Day/default/${yday()}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`,{maxNativeZoom:7,opacity:.7,attribution:'NASA GIBS'})
+};
+OVERLAYS['Webcams (Windy)']=S.windy?camLayer:()=>needKey('Webcams','Windy Webcams');
+Object.assign(OVERLAYS,S.firms?{'Wildfires (map)':firmsWMS,'Wildfires (clickable)':firmsPoints}:{'Wildfires (map)':()=>needKey('Wildfires','NASA FIRMS'),'Wildfires (clickable)':()=>needKey('Wildfires','NASA FIRMS')});
+if(S.owm){Object.assign(OVERLAYS,{'OWM clouds':()=>owm('clouds_new'),'OWM precipitation':()=>owm('precipitation_new'),'OWM wind':()=>owm('wind_new'),'OWM temperature':()=>owm('temp_new')})}
+
+/* ---------- presets ---------- */
+const PRESETS={
+  'World overview':{base:'Dark',on:['Day / night','Earthquakes 24 h','Sats: space stations'],view:'world'},
+  'Local weather':{base:'Streets',on:['NEXRAD radar (US)','Weather alerts (US)'],view:'home'},
+  'World radar':{base:'Dark',on:['Rain radar (world)','Day / night'],view:'world'},
+  'Local flights':{base:'Dark',on:['Flights (live)'],view:'home+'},
+  'Space':{base:'NASA night lights',on:['Day / night','Sats: space stations','Sats: weather','Sats: GPS'],view:'world'},
+  'Earth from orbit':{base:'NASA MODIS yesterday',on:['Day / night'],view:'world'},
+  'Hazards':{base:'Topo',on:['Earthquakes 24 h','Weather alerts (US)','Wildfires (map)'],view:'world'},
+  'Wildfires':{base:'Satellite photo (Esri)',on:['Wildfires (map)','Wildfires (clickable)'],view:'home',needs:'firms'},
+  'Aurora watch':{base:'NASA night lights',on:['Aurora forecast','Day / night'],view:'north'}
+};
+const DEFAULT=['Local flights','Local weather','World overview','Space'];
+let layout=store.get('layout',4),panes=store.get('panes',DEFAULT),maps=[];
+ready.then(async()=>{if(!PROXY)return;try{const r=await fetch('/proxy/config');if(!r.ok)return;const c=await r.json();let changed=false;
+  for(const k of ['owm','firms','windy']){if(c[k]&&!S[k]){store.set(k,c[k]);changed=true}}
+  if(changed){for(const k of ['firmsDays','home','flightInt'])if(c[k]!=null)store.set(k,c[k]);
+    let once=false;try{once=sessionStorage.getItem('gisdash.cfgReload')}catch(e){}
+    if(!once){try{sessionStorage.setItem('gisdash.cfgReload','1')}catch(e){}location.reload()}}
+  else if(!c.owm&&!c.firms&&!c.windy&&(S.owm||S.firms||S.windy))saveCfg();
+}catch(e){}});
+
+const grid=document.getElementById('grid');
+function build(){maps.forEach(m=>m.remove());maps=[];grid.className='l'+layout;grid.innerHTML='';
+  document.querySelectorAll('[data-l]').forEach(b=>b.classList.toggle('on',+b.dataset.l===layout));
+  for(let i=0;i<layout;i++){const name=panes[i]||DEFAULT[i];
+    const el=document.createElement('div');el.className='pane';
+    el.innerHTML=`<div class="bar"><select aria-label="Map preset">${Object.keys(PRESETS).map(k=>`<option${k===name?' selected':''}>${esc(k)}</option>`).join('')}</select><button class="hm" title="Use this view as home">Set home</button><button class="go" title="Go to home">Home</button><span class="st"></span></div><div class="map"></div>`;
+    grid.appendChild(el);maps.push(makeMap(el,name,i))}}
+function makeMap(el,name,i){const P=PRESETS[name]||PRESETS['World overview'],h=S.home;
+  const map=L.map(el.querySelector('.map'),{minZoom:1,zoomSnap:.25,zoomDelta:.5,wheelPxPerZoomLevel:90,maxBounds:[[-85.06,-180],[85.06,180]],maxBoundsViscosity:1,zoomControl:true});map._stEl=el.querySelector('.st');
+  const bases={},ovs={};for(const k in BASES)bases[k]=BASES[k]();for(const k in OVERLAYS)ovs[k]=OVERLAYS[k]();
+  (bases[P.base]||bases.Dark).addTo(map);
+  if(P.view==='world')map.setView([20,0],2);else if(P.view==='north')map.setView([60,h[1]],2);else map.setView([h[0],h[1]],P.view==='home+'?Math.max(h[2],8):h[2]);
+  P.on.forEach(k=>ovs[k]?.addTo(map));
+  L.control.layers(bases,ovs,{collapsed:true}).addTo(map);L.control.scale({imperial:true}).addTo(map);
+  el.querySelector('select').onchange=e=>{panes[i]=e.target.value;store.set('panes',panes);map.remove();const nm=makeMap(el,e.target.value,i);maps[i]=nm};
+  el.querySelector('.hm').onclick=()=>{const c=map.getCenter();S.home=[+c.lat.toFixed(4),+c.lng.toFixed(4),map.getZoom()];store.set('home',S.home);status(map,'Home saved')};
+  el.querySelector('.go').onclick=()=>map.setView([S.home[0],S.home[1]],S.home[2]);
+  /* never zoom out past one world width, so wide screens don't show blank or repeated edges */
+  const fit=()=>{const w=map.getSize().x;if(!w)return;const z=Math.max(1,Math.ceil(Math.log2(w/256)*4)/4);map.setMinZoom(z);if(map.getZoom()<z)map.setZoom(z,{animate:false})};
+  map.on('resize',fit);setTimeout(()=>{map.invalidateSize();fit()},50);return map}
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{layout=+b.dataset.l;store.set('layout',layout);build()});
+window.addEventListener('resize',()=>maps.forEach(m=>m.invalidateSize()));
+
+/* settings dialog */
+const dlg=document.getElementById('dlg');
+const $=id=>document.getElementById(id);
+document.getElementById('setBtn').onclick=()=>{$('home').value=S.home.join(', ');$('owm').value=S.owm;$('flightInt').value=S.flightInt;$('firms').value=S.firms;$('windy').value=S.windy;$('firmsDays').value=S.firmsDays;dlg.showModal()};
+document.getElementById('saveSet').onclick=()=>{const p=$('home').value.split(',').map(Number);if(p.length>=2&&p.every(isFinite))S.home=[p[0],p[1],p[2]||7];
+  S.owm=$('owm').value.trim();S.flightInt=Math.max(10,+$('flightInt').value||20);store.set('home',S.home);store.set('owm',S.owm);store.set('flightInt',S.flightInt);store.set('firms',$('firms').value.trim());store.set('windy',$('windy').value.trim());store.set('firmsDays',$('firmsDays').value);
+  const code=$('impCode').value.trim();if(code){try{const c=JSON.parse(decodeURIComponent(escape(atob(code))));for(const k of CFG_KEYS)if(c[k]!=null)store.set(k,c[k])}catch(e){}}
+  saveCfg().finally(()=>location.reload())};
+const CFG_KEYS=['owm','firms','windy','firmsDays','home','flightInt'];
+const cfgNow=()=>Object.fromEntries(CFG_KEYS.map(k=>[k,store.get(k,S[k])]));
+async function saveCfg(){if(!PROXY)return;try{await fetch('/proxy/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfgNow())})}catch(e){}}
+$('expBtn').onclick=async()=>{const code=btoa(unescape(encodeURIComponent(JSON.stringify(cfgNow()))));
+  try{await navigator.clipboard.writeText(code);$('cfgNote').textContent='Copied. Paste it into Settings on the other browser or site, then Save. It contains your API keys, so treat it like a password.'}
+  catch(e){$('impCode').value=code;$('impCode').select();$('cfgNote').textContent='Copy the code from the box above (Ctrl+C). It contains your API keys.'}};
+ready.then(()=>{if(PROXY)$('cfgNote').textContent='Keys are also saved in settings.json next to serve.py, so they come back even if this browser forgets them.'});
+
+build();
+
+/* ================= LIVE CAMS TAB ================= */
+const CITIES=[['New York',40.758,-73.985],['London',51.507,-0.128],['Paris',48.857,2.352],['Tokyo',35.68,139.76],['Venice',45.438,12.336],['Rome',41.9,12.496],
+  ['Sydney',-33.857,151.215],['Dubai',25.197,55.274],['Hong Kong',22.29,114.17],['Singapore',1.283,103.86],['Rio de Janeiro',-22.95,-43.2],['Cape Town',-33.92,18.42],
+  ['Reykjavík',64.146,-21.94],['Honolulu',21.28,-157.83],['Vancouver',49.28,-123.12],['Chicago',41.88,-87.63],['Los Angeles',34.05,-118.24],['Istanbul',41.01,28.98],
+  ['Prague',50.087,14.42],['Amsterdam',52.37,4.9]];
+const NATURE=[['Beaches','beach'],['Mountains','mountain'],['Volcanoes','volcano'],['Lakes','lake'],['Forests','forest'],['Coastlines','coast'],['Islands','island'],
+  ['Landscapes','landscape'],['Parks','park'],['Weather cams','meteo'],['Ski resorts','resort'],['Harbors','harbor'],['Observatories','observatory'],['Underwater','underwater']];
+const t5=()=>Math.floor(Date.now()/3e5);
+const SPACE=[
+  {title:'NASA live (ISS views and events)',yt:'https://www.youtube.com/embed/live_stream?channel=UCLA_DiR1FfKNvjuUpBHmylQ&autoplay=1&mute=1',note:'YouTube · shows whatever NASA is streaming now',page:'https://www.nasa.gov/live/'},
+  {title:'Earth from GOES-East',img:()=>'https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/1808x1808.jpg?'+t5(),note:'NOAA · full disk every 10 min',page:'https://www.star.nesdis.noaa.gov/goes/fulldisk.php?sat=G19'},
+  {title:'Earth from GOES-West',img:()=>'https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/1808x1808.jpg?'+t5(),note:'NOAA · full disk every 10 min',page:'https://www.star.nesdis.noaa.gov/goes/fulldisk.php?sat=G18'},
+  {title:'Whole Earth from DSCOVR EPIC',epic:true,note:'NASA · sunlit side, newest of the day',page:'https://epic.gsfc.nasa.gov/'},
+  {title:'The Sun, 171 Å (corona loops)',img:()=>'https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0171.jpg?'+t5(),note:'NASA SDO · ~15 min',page:'https://sdo.gsfc.nasa.gov/data/'},
+  {title:'The Sun, 304 Å (chromosphere)',img:()=>'https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0304.jpg?'+t5(),note:'NASA SDO · ~15 min',page:'https://sdo.gsfc.nasa.gov/data/'},
+  {title:'Sunspots (visible light)',img:()=>'https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_HMIIC.jpg?'+t5(),note:'NASA SDO · ~15 min',page:'https://sdo.gsfc.nasa.gov/data/'},
+  {title:'Solar wind & CMEs (SOHO C3)',img:()=>'https://soho.nascom.nasa.gov/data/realtime/c3/1024/latest.jpg?'+t5(),note:'ESA/NASA SOHO',page:'https://soho.nascom.nasa.gov/data/realtime-images.html'},
+  {title:'Aurora oval, north',img:()=>'https://services.swpc.noaa.gov/images/animations/ovation/north/latest.jpg?'+t5(),note:'NOAA SWPC · 30-min forecast',page:'https://www.swpc.noaa.gov/products/aurora-30-minute-forecast'},
+  {title:'Aurora oval, south',img:()=>'https://services.swpc.noaa.gov/images/animations/ovation/south/latest.jpg?'+t5(),note:'NOAA SWPC · 30-min forecast',page:'https://www.swpc.noaa.gov/products/aurora-30-minute-forecast'}
+];
+function ytEmbed(x){x=x.trim();let m;
+  if(m=x.match(/(UC[\w-]{22})/))return`https://www.youtube.com/embed/live_stream?channel=${m[1]}&autoplay=1&mute=1`;
+  if(m=x.match(/(?:v=|youtu\.be\/|\/live\/|\/embed\/|\/shorts\/)([\w-]{11})/)||x.match(/^([\w-]{11})$/))return`https://www.youtube.com/embed/${m[1]}?autoplay=1&mute=1`;return null}
+
+const Cams={sel:store.get('camSel','space'),area:store.get('camArea','world'),mine:store.get('mine',[]),timer:null,
+  side(){const b=(id,label)=>`<button class="pick${this.sel===id?' on':''}" data-k="${esc(id)}">${esc(label)}</button>`;
+    $('side').innerHTML=`<h3>Space</h3>${b('space','Sun, Earth & ISS')}
+      <h3>My streams</h3>${b('mine','My YouTube streams ('+this.mine.length+')')}
+      <form id="addYt"><input id="ytIn" placeholder="Paste a YouTube live link" aria-label="YouTube link"><button>Add</button></form>
+      <h3>Places</h3>${b('home','Near my home')}${CITIES.map(c=>b('city:'+c[0],c[0])).join('')}
+      <h3>Nature & more</h3><div class="area"><select id="areaSel" aria-label="Area"><option value="world">Worldwide</option><option value="home">Near my home (250 km)</option></select></div>
+      ${NATURE.map(n=>b('cat:'+n[1],n[0])).join('')}`;
+    $('areaSel').value=this.area;
+    $('areaSel').onchange=e=>{this.area=e.target.value;store.set('camArea',this.area);if(this.sel.startsWith('cat:'))this.load()};
+    $('side').querySelectorAll('[data-k]').forEach(el=>el.onclick=()=>{this.sel=el.dataset.k;store.set('camSel',this.sel);this.side();this.load()});
+    $('addYt').onsubmit=e=>{e.preventDefault();const v=$('ytIn').value,src=ytEmbed(v);
+      if(!src){$('camSub').textContent='That doesn\'t look like a YouTube video or channel link.';return}
+      this.mine.push({title:'Stream '+(this.mine.length+1),src,link:v.trim()});store.set('mine',this.mine);
+      this.sel='mine';store.set('camSel','mine');this.side();this.load()}},
+  head(t,sub){$('camTitle').textContent=t;$('camSub').textContent=sub||''},
+  cards(list){const im=c=>typeof c.img==='function'?c.img():c.img;$('camGrid').innerHTML=list.length?list.map((c,i)=>`<div class="card" role="button" tabindex="0" data-i="${i}"><div class="im" style="${im(c)?`background-image:url('${esc(im(c))}')`:''}">${c.thumbFrame?`<iframe src="${esc(c.thumbFrame)}" loading="lazy" title=""></iframe>`:''}${c.live?'<span class="badge">LIVE</span>':''}${c.rm!=null?`<button class="rm" data-rm="${c.rm}">Remove</button>`:''}</div><div class="tx"><b>${esc(c.title)}</b><span>${esc(c.where||c.note||'')}</span></div></div>`).join(''):'<p class="empty">Nothing here yet.</p>';
+    $('camGrid').querySelectorAll('.card').forEach(el=>{const go=()=>this.play(list[+el.dataset.i]);el.onclick=e=>{if(e.target.dataset.rm!=null)return;go()};el.onkeydown=e=>{if(e.key==='Enter')go()}});
+    $('camGrid').querySelectorAll('[data-rm]').forEach(el=>el.onclick=e=>{e.stopPropagation();this.mine.splice(+el.dataset.rm,1);store.set('mine',this.mine);this.side();this.load()})},
+  play(c){const pv=$('pview');clearInterval(this.timer);
+    if(c.src)pv.innerHTML=`<iframe src="${esc(c.src)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="${esc(c.title)}"></iframe>`;
+    else if(c.img){const get=typeof c.img==='function'?c.img:()=>c.img;const draw=()=>{pv.innerHTML=`<img alt="${esc(c.title)}" src="${esc(get())}">`};draw();if(typeof c.img==='function')this.timer=setInterval(draw,3e5)}
+    else return
+    $('ptitle').textContent=c.title+(c.live?'  ● live':c.src&&!c.yt&&c.page?.includes('windy')?'  · timelapse':'');
+    $('plinks').innerHTML=c.page?`<a href="${esc(c.page)}" target="_blank" rel="noopener">${c.page.includes('windy')?'Open on Windy':'Source'}</a>`:'';
+    $('player').classList.add('on');$('camMain').scrollTop=0},
+  async load(){const k=this.sel;$('camGrid').innerHTML='<p class="empty">Loading…</p>';
+    try{
+      if(k==='space'){this.head('Space','Near-live images refresh every 5 minutes');
+        const list=SPACE.map(x=>({...x,src:x.yt}));const epic=list.find(x=>x.epic);
+        try{const d=await getJSON('https://epic.gsfc.nasa.gov/api/natural');const e=d.at(-1);const [y,m,dd]=e.date.split(' ')[0].split('-');
+          const url=`https://epic.gsfc.nasa.gov/archive/natural/${y}/${m}/${dd}/jpg/${e.image}.jpg`;epic.img=url;epic.note+=' · '+e.date.slice(0,16)+' UTC'}catch(err){epic.note='EPIC unavailable: '+err.message}
+        this.cards(list.filter(x=>x.img||x.src));return}
+      if(k==='mine'){this.head('My YouTube streams','Paste a link to any YouTube live stream on the left. Saved in this browser.');
+        this.cards(this.mine.map((m,i)=>({title:m.title,note:m.link,src:m.src,yt:1,rm:i,thumbFrame:null,img:(m.src.match(/embed\/([\w-]{11})/)||[])[1]?`https://i.ytimg.com/vi/${m.src.match(/embed\/([\w-]{11})/)[1]}/hqdefault.jpg`:null})));return}
+      if(!S.windy){this.head('Webcams','Add your free Windy Webcams key in Settings to browse cameras here.');$('camGrid').innerHTML='<p class="empty">Get a key at api.windy.com/keys, paste it into Settings, and this list fills in.</p>';return}
+      let q,title;
+      if(k==='home'){q=`nearby=${S.home[0]},${S.home[1]},50`;title='Near my home'}
+      else if(k.startsWith('city:')){const c=CITIES.find(c=>'city:'+c[0]===k);q=`nearby=${c[1]},${c[2]},30`;title=c[0]}
+      else{const n=NATURE.find(n=>'cat:'+n[1]===k);q=`categories=${n[1]}`+(this.area==='home'?`&nearby=${S.home[0]},${S.home[1]},250`:'');title=n[0]+(this.area==='home'?' near home':' worldwide')}
+      const d=await windy(q+'&limit=50&include=images,location,player,urls');const list=(d.webcams||[]).map(camInfo).filter(c=>c.src||c.img);
+      list.sort((a,b)=>(b.live?1:0)-(a.live?1:0));
+      this.head(title,`${list.length} cameras · ${list.filter(c=>c.live).length} live, the rest are timelapses · via Windy`);this.cards(list);
+    }catch(e){$('camGrid').innerHTML=`<p class="empty">Couldn't load: ${esc(e.message)}${PROXY?'':' · run serve.py, or use the hosted site'}</p>`}}
+};
+$('pclose').onclick=()=>{clearInterval(Cams.timer);$('pview').innerHTML='';$('player').classList.remove('on')};
+let camsReady=false;
+function showTab(cams){document.body.classList.toggle('cams',cams);$('tabMaps').classList.toggle('on',!cams);$('tabCams').classList.toggle('on',cams);store.set('tab',cams?'cams':'maps');
+  if(cams&&!camsReady){camsReady=true;Cams.side();Cams.load()}if(!cams)setTimeout(()=>maps.forEach(m=>m.invalidateSize()),50)}
+$('tabMaps').onclick=()=>showTab(false);$('tabCams').onclick=()=>showTab(true);
+if(store.get('tab','maps')==='cams')showTab(true);
+}
+/* NOTE: if a live layer says "Failed to fetch", that data provider is refusing direct browser requests
+   from this page's origin (CORS). Serve the file from a local web server (e.g. `python -m http.server`)
+   and try again; if it still fails, route that one URL through a tiny proxy (e.g. a Cloudflare Worker). */
+</script>
+</body>
+</html>

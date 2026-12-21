@@ -1,0 +1,6 @@
+settings.json
+*.env
+.env*
+secrets*
+.DS_Store
+Thumbs.db
