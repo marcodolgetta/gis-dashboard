@@ -3,13 +3,14 @@
 Live maps in your browser: flights, satellites, weather radar, alerts, earthquakes,
 wildfires, aurora, plus a Live cams tab (city, nature and space feeds).
 
-- `index.html`: the whole dashboard (Leaflet, plain JavaScript).
-- `functions/proxy/`: a Cloudflare Pages Function that fetches live data feeds
-  which browsers can't fetch directly (flight trackers, FIRMS, Windy).
+- `public/index.html`: the whole dashboard (Leaflet, plain JavaScript).
+- `src/worker.js`: a Cloudflare Worker that serves the page and fetches live data feeds
+  which browsers can't fetch directly (flight trackers, FIRMS, Windy) at `/proxy`.
+- `wrangler.jsonc`: the Worker's settings (only `public/` is published).
 
-## Deploy (Cloudflare Pages, free)
-Workers & Pages → Create → Pages → Connect to Git → pick this repository.
-Framework preset: **None** · Build command: *(empty)* · Build output directory: `/`
+## Deploy (Cloudflare Workers, free)
+Workers & Pages → Create → Import a repository → pick this repository.
+Leave the build settings as detected (deploy command `npx wrangler deploy`).
 
 Every push to `main` redeploys the site.
 
