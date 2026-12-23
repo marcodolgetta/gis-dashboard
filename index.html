@@ -21,7 +21,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 @media(max-width:800px){#grid.l2,#grid.l3,#grid.l4{grid-template:none;grid-auto-rows:minmax(320px,1fr);overflow:auto}#grid.l3 .pane:first-child{grid-row:auto}}
 .pane{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
 .bar{display:flex;gap:6px;align-items:center;padding:4px 6px;background:var(--panel);border-bottom:1px solid var(--line)}
-.bar select{min-height:28px;padding:2px 6px}.bar button{min-height:28px;padding:2px 8px}
+.bar select{min-height:28px;padding:2px 6px}.bar button{min-height:28px;padding:2px 8px;white-space:nowrap;flex:none}
 .bar .st{margin-left:auto;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .map{flex:1;background:#0d1013}
 .leaflet-container{font:13px/1.4 Inter,sans-serif}
@@ -33,6 +33,11 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .leaflet-control-attribution{background:rgba(22,25,28,.8)!important;color:var(--mute)!important}.leaflet-control-attribution a{color:var(--steel)!important}
 .plane{color:#ffd23f;filter:drop-shadow(0 0 1px #000)}
 .sat{width:8px;height:8px;border-radius:50%;border:1px solid #000}
+.lgbox{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-width:270px;max-height:45vh;overflow:auto;color:var(--ink);font-size:12px}.lgbox:not(:has(.lg)){display:none}
+.lgt{display:block;margin:0 0 6px auto;min-height:24px;padding:1px 8px;font-size:12px}.lgbox.shut{padding:3px}.lgbox.shut .lgt{margin:0}.lgbox.shut .lg{display:none}
+.lg+.lg{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}.lg b{display:block;font-weight:500;margin-bottom:4px;color:#fff}
+.lg img{display:block;width:250px;max-width:100%;background:#f4f6f8;border-radius:4px;padding:2px}.lg img.v{width:75px}
+.arrows{filter:brightness(0) invert(1) drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}.lg .sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:4px}
 .radarctl{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px;color:var(--ink);display:flex;gap:6px;align-items:center}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;max-width:520px;width:92vw}
 dialog label{display:block;margin:10px 0 4px;color:var(--mute)}dialog input{width:100%}
@@ -60,7 +65,7 @@ body.cams #grid,body.cams .lay{display:none}#cams{display:none;flex:1;min-height
 </head>
 <body>
 <header>
-  <h1>Live GIS dashboard <small style="font:500 12px Inter,sans-serif;color:var(--mute)">v9</small></h1>
+  <h1>Live GIS dashboard <small style="font:500 12px Inter,sans-serif;color:var(--mute)">v13</small></h1>
   <nav class="tabs"><button id="tabMaps" class="on">Maps</button><button id="tabCams">Live cams</button></nav>
   <span class="lay" style="color:var(--mute)">Layout</span>
   <span class="lay"><button data-l="1">1</button> <button data-l="2">2</button> <button data-l="3">3</button> <button data-l="4">4</button></span>
@@ -122,7 +127,8 @@ const BASES={
   'OpenStreetMap (needs serve.py)':()=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}),
   'NASA MODIS yesterday':()=>gibs('MODIS_Terra_CorrectedReflectance_TrueColor',yday(),'jpg',9),
   'NASA VIIRS yesterday':()=>gibs('VIIRS_SNPP_CorrectedReflectance_TrueColor',yday(),'jpg',9),
-  'NASA night lights':()=>gibs('VIIRS_Black_Marble','2016-01-01','png',8)
+  'NASA night lights':()=>gibs('VIIRS_Black_Marble','2016-01-01','png',8),
+  'Ocean floor (Esri)':()=>L.layerGroup([esri('Ocean/World_Ocean_Base',{maxNativeZoom:10}),esri('Ocean/World_Ocean_Reference',{maxNativeZoom:10,zIndex:3})])
 };
 function gibs(layer,date,ext,lvl){return L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${date}/GoogleMapsCompatible_Level${lvl}/{z}/{y}/{x}.${ext}`,{maxNativeZoom:lvl,maxZoom:19,attribution:'Imagery: NASA GIBS / EOSDIS'})}
 
@@ -261,22 +267,52 @@ function alertLayer(){const col={Extreme:'#b0007a',Severe:'#e8251a',Moderate:'#f
 /* Map layer: FIRMS WMS images (no CORS issues, whole world). Clickable layer: FIRMS area CSV for the visible box. */
 /* main FIRMS host (same one the clickable layer uses); 512-px images = 4x fewer requests against the key's transaction limit */
 function firmsWMS(){return refreshing(L.tileLayer.wms(`https://firms.modaps.eosdis.nasa.gov/mapserver/wms/fires/${encodeURIComponent(S.firms)}/`,
-  {layers:'fires_viirs_'+S.firmsDays,format:'image/png',transparent:true,tileSize:512,zIndex:8,attribution:'Fires: NASA FIRMS'}),15)}
+  {layers:'fires_viirs_'+S.firmsDays,format:'image/png',transparent:true,tileSize:512,zIndex:8,maxZoom:4,attribution:'Fires: NASA FIRMS'}),15)}
+/* the WMS images can't be filtered, so from zoom 5 the clickable layer (which hides industrial heat) takes over */
 function needKey(name,what){return new Poll({name,every:3600,async load(g,map){status(map,`${name}: add your free ${what} key in Settings, then the page reloads`)}})}
 function csvRows(txt){const [h,...r]=txt.trim().split(/\r?\n/),k=h.split(',');return r.map(l=>{const v=l.split(','),o={};k.forEach((n,i)=>o[n]=v[i]);return o})}
+/* Industrial heat (steel mills, coke works, refineries, gas flares) looks like fire to the satellite. FIRMS's archive
+   (about 3 months behind) labels those spots type 2 "static land source" / 3 "offshore"; live data has no such label.
+   So build a mask of those spots from 6 archive samples spread over a year, per 10° tile, cached for 30 days,
+   and hide live detections that land on (or next to) a masked ~1 km cell. */
+const ST_TILE=10,ST_DAYS=30,FK=()=>encodeURIComponent(S.firms),stMem={};let spEnd=null;
+async function firmsSpEnd(){if(spEnd)return spEnd;const c=store.get('firmsSpEnd',null);if(c&&Date.now()-c.at<864e5)return spEnd=c.end;
+  const t=await getText(`https://firms.modaps.eosdis.nasa.gov/api/data_availability/csv/${FK()}/VIIRS_NOAA20_SP`),m=t.match(/VIIRS_NOAA20_SP,[^,]*,(\d{4}-\d\d-\d\d)/);
+  if(!m)throw new Error('FIRMS archive dates unavailable');store.set('firmsSpEnd',{at:Date.now(),end:m[1]});return spEnd=m[1]}
+/* the first build of a big view is a few hundred small requests: run at most 6 at once */
+let stRun=0;const stQ=[];async function stGet(u){if(stRun>=6)await new Promise(r=>stQ.push(r));stRun++;try{return await getText(u)}finally{stRun--;stQ.shift()?.()}}
+function staticTile(ty,tx){const k=ty+'_'+tx;if(stMem[k])return stMem[k];
+  const c=store.get('firmsStatic.'+k,null);if(c&&Date.now()-c.at<ST_DAYS*864e5)return stMem[k]=Promise.resolve(new Set(c.cells));
+  return stMem[k]=buildStatic(ty,tx,k).catch(e=>{delete stMem[k];throw e})}
+async function buildStatic(ty,tx,k){
+  const end=Date.parse(await firmsSpEnd()+'T00:00:00Z'),area=[tx*ST_TILE,ty*ST_TILE,tx*ST_TILE+ST_TILE,ty*ST_TILE+ST_TILE].join(','),cells=new Set();
+  const dates=[0,1,2,3,4,5].map(i=>new Date(end-(4+i*60)*864e5).toISOString().slice(0,10));
+  await Promise.all(dates.flatMap(d=>['VIIRS_NOAA20_SP','VIIRS_NOAA21_SP'].map(async s=>{
+    const t=await stGet(`https://firms.modaps.eosdis.nasa.gov/api/area/csv/${FK()}/${s}/${area}/5/${d}`);
+    if(!/^latitude/.test(t))throw new Error('FIRMS says: '+t.trim().slice(0,90));
+    for(const r of csvRows(t))if(r.type==='2'||r.type==='3')cells.add(Math.round(r.latitude*100)+','+Math.round(r.longitude*100))})));
+  store.set('firmsStatic.'+k,{at:Date.now(),cells:[...cells]});return cells}
+async function staticMask(b){const f=x=>Math.floor(x/ST_TILE),jobs=[];
+  for(let ty=f(Math.max(-90,b.getSouth()));ty<=f(Math.min(89.99,b.getNorth()));ty++)for(let tx=f(Math.max(-180,b.getWest()));tx<=f(Math.min(179.99,b.getEast()));tx++)jobs.push(staticTile(ty,tx));
+  const sets=await Promise.all(jobs);return(lat,lon)=>{const a=Math.round(lat*100),o=Math.round(lon*100);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const key=(a+i)+','+(o+j);if(sets.some(s=>s.has(key)))return true}return false}}
 function firmsPoints(){let lastB=null,lastT=0;return new Poll({name:'Wildfires',every:900,onMove:true,async load(g,map){
-  if(map.getZoom()<5){g.clearLayers();lastB=null;status(map,'Wildfires: zoom in (level 5+) for clickable hotspots');return}
+  if(Math.round(map.getZoom())<5){g.clearLayers();lastB=null;status(map,'Wildfires: zoom in (level 5+) for clickable hotspots');return}
   /* fetch a box 50% bigger than the view; small pans inside it reuse the data instead of spending requests */
   if(lastB&&lastB.contains(map.getBounds())&&Date.now()-lastT<880000)return;
   const b=map.getBounds().pad(.5),area=[Math.max(-180,b.getWest()),Math.max(-90,b.getSouth()),Math.min(180,b.getEast()),Math.min(90,b.getNorth())].map(x=>x.toFixed(2)).join(',');
   const days=S.firmsDays==='7'?7:Math.ceil(+S.firmsDays/24);
   const srcs=['VIIRS_NOAA20_NRT','VIIRS_NOAA21_NRT','VIIRS_SNPP_NRT'];
+  let isStatic=null,maskNote='';
+  if(!lastB)status(map,'Wildfires: loading (first visit to an area also maps known industrial heat sources)…');
+  try{isStatic=await staticMask(b)}catch(e){maskNote=' · industrial filter unavailable ('+(e.message||'error')+')';console.warn('FIRMS static mask',e)}
   const res=await Promise.all(srcs.map(s=>getText(`https://firms.modaps.eosdis.nasa.gov/api/area/csv/${encodeURIComponent(S.firms)}/${s}/${area}/${days}`).then(t=>/^latitude/.test(t)?csvRows(t).map(r=>({...r,src:s})):Promise.reject(new Error('FIRMS says: '+t.trim().slice(0,90))))));
-  lastB=b;lastT=Date.now();g.clearLayers();let n=0;
-  for(const r of res.flat()){const frp=+r.frp||0;n++;
+  lastB=b;lastT=Date.now();g.clearLayers();let n=0,hid=0;
+  for(const r of res.flat()){const frp=+r.frp||0;
+    if(isStatic&&isStatic(+r.latitude,+r.longitude)){hid++;continue}n++;
     g.addLayer(L.circleMarker([+r.latitude,+r.longitude],{renderer:CR(map),radius:Math.min(9,3+Math.sqrt(frp)/2),color:'#3a0a00',weight:1,fillColor:frp>50?'#ff2a00':frp>10?'#ff7b00':'#ffc400',fillOpacity:.9})
       .bindPopup(`<b>Fire hotspot</b><br>${esc(r.acq_date)} ${esc(String(r.acq_time).padStart(4,'0').replace(/(..)(..)/,'$1:$2'))} UTC<br>Fire power ${esc(r.frp)} MW · ${esc(r.daynight==='N'?'night':'day')} pass<br>Confidence ${esc(r.confidence)} · ${esc(r.src.split('_')[1])}`))}
-  status(map,`${n} fire hotspots in view, last ${S.firmsDays==='7'?'7 days':S.firmsDays+' h'} (NASA FIRMS)`);
+  status(map,`${n} fire hotspots in view, last ${S.firmsDays==='7'?'7 days':S.firmsDays+' h'} (NASA FIRMS)${hid?` · ${hid} industrial heat sources hidden`:''}${maskNote}`,!!maskNote);
 }})}
 
 /* ---------- AURORA (NOAA SWPC OVATION 30–90 min forecast) ---------- */
@@ -319,6 +355,42 @@ function camLayer(){return new Poll({name:'Webcams',every:540,onMove:true,async 
   status(map,`${(d.webcams||[]).length} webcams in view (Windy) · red = live stream`);
 }})}
 
+/* ---------- ENVIRONMENT (NASA GIBS colour maps) + legend box ---------- */
+/* each layer that has a colour key puts it in a small box at the bottom-right while it is on (with a Hide key button) */
+function withLegend(layer,html){
+  layer.on('add',()=>{const map=layer._map;if(!map)return;
+    if(!map._lgBox){const c=L.control({position:'bottomright'});c.onAdd=()=>{const d=L.DomUtil.create('div','lgbox');d.innerHTML='<button type="button" class="lgt" aria-expanded="true">Hide key</button>';
+        const t=d.firstChild;t.onclick=()=>{const hid=d.classList.toggle('shut');t.textContent=hid?'Key':'Hide key';t.setAttribute('aria-expanded',!hid)};
+        L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);return d};c.addTo(map);map._lgBox=c.getContainer();
+      /* never taller than its own pane allows, so it can't cover the layers button */
+      const fitLg=()=>{map._lgBox.style.maxHeight=Math.max(90,map.getSize().y-150)+'px'};fitLg();map.on('resize',fitLg)}
+    layer._lg=L.DomUtil.create('div','lg',map._lgBox);layer._lg.innerHTML=html});
+  layer.on('remove',()=>{layer._lg?.remove();layer._lg=null});return layer}
+/* zIndex 2: above the base map, under its place-name labels */
+function gibsOv(id,date,lvl,legendId,title,op=.7){return withLegend(L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${id}/default/${date}/GoogleMapsCompatible_Level${lvl}/{z}/{y}/{x}.png`,{maxNativeZoom:lvl,opacity:op,zIndex:2,attribution:'NASA GIBS'}),
+  `<b>${esc(title)}</b><img alt="Colour key" loading="lazy" src="https://gibs.earthdata.nasa.gov/legends/${legendId}_H.svg">`)}
+/* Copernicus Marine (EU) ocean model, free public map tiles; time left out = the current day / 3-hour step */
+function cmems(layer,style,title,refreshMin,opts={}){const q=`LAYER=${encodeURIComponent(layer)}&STYLE=${encodeURIComponent(style)}`;
+  return withLegend(refreshing(L.tileLayer(`https://wmts.marine.copernicus.eu/teroWmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&FORMAT=image/png&TILEMATRIXSET=EPSG:3857&${q}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&_t=${Date.now()}`,
+    {opacity:.8,zIndex:2,maxNativeZoom:10,attribution:'E.U. Copernicus Marine Service Information',...opts}),refreshMin),
+    `<b>${esc(title)}</b>`+(opts.key===false?'':`<img class="v" alt="Colour key" loading="lazy" src="https://wmts.marine.copernicus.eu/teroWmts?SERVICE=WMTS&REQUEST=GetLegend&${q}&FORMAT=image%2Fsvg%2Bxml">`))}
+/* the spots the wildfire filter hides, drawn on their own: neighbouring ~1 km cells are merged into one site */
+function industryLayer(){return withLegend(new Poll({name:'Industrial heat sites',every:3600,onMove:true,async load(g,map){
+  if(Math.round(map.getZoom())<5){g.clearLayers();status(map,'Industrial heat sites: zoom in (level 5+) to load');return}
+  const b=map.getBounds(),f=x=>Math.floor(x/ST_TILE),jobs=[];
+  for(let ty=f(Math.max(-90,b.getSouth()));ty<=f(Math.min(89.99,b.getNorth()));ty++)for(let tx=f(Math.max(-180,b.getWest()));tx<=f(Math.min(179.99,b.getEast()));tx++)jobs.push(staticTile(ty,tx));
+  status(map,'Industrial heat sites: loading (first visit to an area takes a few seconds)…');
+  const sets=await Promise.all(jobs),has=k=>sets.some(s=>s.has(k)),seen=new Set();g.clearLayers();let n=0;
+  for(const s of sets)for(const key of s){if(seen.has(key))continue;seen.add(key);const stack=[key],cells=[];
+    while(stack.length){const k=stack.pop();cells.push(k);const[a,o]=k.split(',').map(Number);
+      for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const nk=(a+i)+','+(o+j);if(!seen.has(nk)&&has(nk)){seen.add(nk);stack.push(nk)}}}
+    const lat=cells.reduce((t,k)=>t+ +k.split(',')[0],0)/cells.length/100,lon=cells.reduce((t,k)=>t+ +k.split(',')[1],0)/cells.length/100;
+    if(!b.contains([lat,lon]))continue;n++;
+    g.addLayer(L.circleMarker([lat,lon],{renderer:CR(map),radius:Math.min(11,5+cells.length/2),color:'#1a0629',weight:1.5,fillColor:'#b45cff',fillOpacity:.85})
+      .bindPopup(`<b>Industrial heat site</b><br>NASA's fire archive marks this spot as a constant, non-wildfire heat source: usually a steel mill, coke oven, refinery, gas flare, cement or power plant.<br><small>Shows heat, not measured pollution. Compare with the NO₂ and SO₂ layers. ${lat.toFixed(3)}, ${lon.toFixed(3)}</small>`))}
+  status(map,`${n} industrial heat sites in view (NASA FIRMS archive)`)}}),
+  '<b>Industrial heat sites</b><span class="sw" style="background:#b45cff"></span> constant heat seen from space (mills, refineries, flares)')}
+
 /* ---------- overlay catalogue ---------- */
 const OVERLAYS={
   'Flights (live)':flightLayer,
@@ -334,7 +406,27 @@ const OVERLAYS={
   'Day / night':nightLayer,
   'Aurora forecast':auroraLayer,
   'NASA cloud-top temp (yesterday)':()=>L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Cloud_Top_Temp_Day/default/${yday()}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,{maxNativeZoom:6,opacity:.7,attribution:'NASA GIBS'}),
-  'NASA land temp (yesterday)':()=>L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Land_Surface_Temp_Day/default/${yday()}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`,{maxNativeZoom:7,opacity:.7,attribution:'NASA GIBS'})
+  'NASA land temp (yesterday)':()=>L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Land_Surface_Temp_Day/default/${yday()}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`,{maxNativeZoom:7,opacity:.7,attribution:'NASA GIBS'}),
+  /* pollution: daily satellite passes, so yesterday's complete day (today's is still filling in and comes back blank) */
+  'Pollution: nitrogen dioxide (NO₂)':()=>gibsOv('TROPOMI_L2_Nitrogen_Dioxide_Tropospheric_Column',yday(),6,'OMI_Nitrogen_Dioxide_Tropo_Column','Nitrogen dioxide, yesterday (Sentinel-5P): traffic, power plants, industry'),
+  'Pollution: sulfur dioxide (SO₂)':()=>gibsOv('OMI_SO2_Planetary_Boundary_Layer',yday(),6,'OMI_SO2_Planetary_Boundary_Layer','Sulfur dioxide near the ground, yesterday (OMI): coal plants, smelters, volcanoes'),
+  'Pollution: carbon monoxide (CO)':()=>gibsOv('AIRS_L2_Carbon_Monoxide_500hPa_Volume_Mixing_Ratio_Day',yday(),6,'AIRS_Carbon_Monoxide_Volume_Mixing_Ratio','Carbon monoxide, yesterday (AIRS): fires and burning fuel'),
+  'Pollution: smoke, dust & haze (aerosols)':()=>gibsOv('MODIS_Combined_Value_Added_AOD',yday(),6,'MODIS_Combined_Value_Added_AOD','Aerosol optical depth, yesterday (MODIS): higher = hazier air'),
+  'Pollution: industrial heat sites':()=>S.firms?industryLayer():needKey('Industrial heat sites','NASA FIRMS'),
+  /* land, vegetation, snow & ice */
+  'Land cover (forest, desert, ice…)':()=>gibsOv('MODIS_Combined_L3_IGBP_Land_Cover_Type_Annual','default',8,'MODIS_IGBP_Land_Cover_Type','Land cover type, latest year (MODIS)',.75),
+  'Vegetation greenness (NDVI)':()=>gibsOv('VIIRS_NOAA20_NDVI_8Day','default',8,'MODIS_NDVI','Vegetation greenness, last 8 days (VIIRS): brown = desert or drought, green = lush'),
+  'Snow cover':()=>gibsOv('VIIRS_NOAA20_NDSI_Snow_Cover',yday(),8,'MODIS_NDSI_Snow_Cover','Snow cover, yesterday (VIIRS)'),
+  'Sea ice':()=>gibsOv('GHRSST_L4_MUR_Sea_Ice_Concentration','default',7,'GHRSST_Sea_Ice_Concentration','Sea ice concentration, latest (GHRSST)'),
+  'Forest loss since 2001':()=>withLegend(L.tileLayer('https://tiles.globalforestwatch.org/umd_tree_cover_loss/latest/dynamic/{z}/{x}/{y}.png',{maxNativeZoom:12,zIndex:5,attribution:'Tree cover loss: Hansen/UMD/Google/USGS/NASA via Global Forest Watch (CC BY 4.0)'}),
+    '<b>Forest loss since 2001</b><span class="sw" style="background:#e8467a"></span> trees cleared (any year, University of Maryland / Global Forest Watch)'),
+  /* ocean */
+  'Ocean: sea surface temperature':()=>gibsOv('GHRSST_L4_MUR_Sea_Surface_Temperature','default',7,'GHRSST_Sea_Surface_Temperature','Sea surface temperature, latest (GHRSST MUR)'),
+  'Ocean: temperature vs normal':()=>gibsOv('GHRSST_L4_MUR_Sea_Surface_Temperature_Anomalies','default',7,'GHRSST_Sea_Surface_Temperature_Anomalies','Sea temperature compared with normal, latest: red = marine heatwave'),
+  'Ocean: currents':()=>cmems('GLOBAL_ANALYSISFORECAST_PHY_001_024/cmems_mod_glo_phy-cur_anfc_0.083deg_P1D-m_202406/sea_water_velocity','cmap:speed,vectorStyle:solidAndVector','Surface currents today, m/s (Copernicus Marine model): arrows show direction; zoom in for more',180),
+  'Ocean: current arrows':()=>cmems('GLOBAL_ANALYSISFORECAST_PHY_001_024/cmems_mod_glo_phy-cur_anfc_0.083deg_P1D-m_202406/sea_water_velocity','cmap:speed,vectorStyle:vector','Current arrows today (Copernicus Marine): direction of surface flow; zoom in for more',180,{opacity:1,zIndex:3,className:'arrows',key:false}),
+  'Ocean: wave height':()=>cmems('GLOBAL_ANALYSISFORECAST_WAV_001_027/cmems_mod_glo_wav_anfc_0.083deg_PT3H-i_202411/VHM0','cmap:amp','Significant wave height, m, current 3-hour forecast (Copernicus Marine)',60),
+  'Ocean: chlorophyll (plankton)':()=>gibsOv('VIIRS_NOAA20_Chlorophyll_a',yday(),7,'VIIRS_Chlorophyll','Chlorophyll, yesterday (VIIRS): plankton and algae blooms; gaps are clouds')
 };
 OVERLAYS['Webcams (Windy)']=S.windy?camLayer:()=>needKey('Webcams','Windy Webcams');
 Object.assign(OVERLAYS,S.firms?{'Wildfires (map)':firmsWMS,'Wildfires (clickable)':firmsPoints}:{'Wildfires (map)':()=>needKey('Wildfires','NASA FIRMS'),'Wildfires (clickable)':()=>needKey('Wildfires','NASA FIRMS')});
@@ -348,9 +440,13 @@ const PRESETS={
   'Local flights':{base:'Dark',on:['Flights (live)'],view:'home+'},
   'Space':{base:'NASA night lights',on:['Day / night','Sats: space stations','Sats: weather','Sats: GPS'],view:'world'},
   'Earth from orbit':{base:'NASA MODIS yesterday',on:['Day / night'],view:'world'},
-  'Hazards':{base:'Topo',on:['Earthquakes 24 h','Weather alerts (US)','Wildfires (map)'],view:'world'},
+  'Hazards':{base:'Topo',on:['Earthquakes 24 h','Weather alerts (US)','Wildfires (map)','Wildfires (clickable)'],view:'world'},
   'Wildfires':{base:'Satellite photo (Esri)',on:['Wildfires (map)','Wildfires (clickable)'],view:'home',needs:'firms'},
-  'Aurora watch':{base:'NASA night lights',on:['Aurora forecast','Day / night'],view:'north'}
+  'Aurora watch':{base:'NASA night lights',on:['Aurora forecast','Day / night'],view:'north'},
+  'Pollution':{base:'Dark',on:['Pollution: nitrogen dioxide (NO₂)','Pollution: industrial heat sites'],view:'region'},
+  'Land & ice':{base:'Dark',on:['Land cover (forest, desert, ice…)','Sea ice'],view:'world'},
+  'Ocean':{base:'Ocean floor (Esri)',on:['Ocean: temperature vs normal'],view:'world'},
+  'Currents & waves':{base:'Dark',on:['Ocean: wave height','Ocean: current arrows'],view:'atlantic'}
 };
 const DEFAULT=['Local flights','Local weather','World overview','Space'];
 let layout=store.get('layout',4),panes=store.get('panes',DEFAULT),maps=[];
@@ -373,7 +469,7 @@ function makeMap(el,name,i){const P=PRESETS[name]||PRESETS['World overview'],h=S
   const map=L.map(el.querySelector('.map'),{minZoom:1,zoomSnap:.25,zoomDelta:.5,wheelPxPerZoomLevel:90,maxBounds:[[-85.06,-180],[85.06,180]],maxBoundsViscosity:1,zoomControl:true});map._stEl=el.querySelector('.st');
   const bases={},ovs={};for(const k in BASES)bases[k]=BASES[k]();for(const k in OVERLAYS)ovs[k]=OVERLAYS[k]();
   (bases[P.base]||bases.Dark).addTo(map);
-  if(P.view==='world')map.setView([20,0],2);else if(P.view==='north')map.setView([60,h[1]],2);else map.setView([h[0],h[1]],P.view==='home+'?Math.max(h[2],8):h[2]);
+  if(P.view==='world')map.setView([20,0],2);else if(P.view==='north')map.setView([60,h[1]],2);else if(P.view==='region')map.setView([h[0],h[1]],6);else if(P.view==='atlantic')map.setView([36,-68],4);else map.setView([h[0],h[1]],P.view==='home+'?Math.max(h[2],8):h[2]);
   P.on.forEach(k=>ovs[k]?.addTo(map));
   L.control.layers(bases,ovs,{collapsed:true}).addTo(map);L.control.scale({imperial:true}).addTo(map);
   el.querySelector('select').onchange=e=>{panes[i]=e.target.value;store.set('panes',panes);map.remove();const nm=makeMap(el,e.target.value,i);maps[i]=nm};
