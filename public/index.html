@@ -43,6 +43,7 @@ dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);bor
 dialog label{display:block;margin:10px 0 4px;color:var(--mute)}dialog input{width:100%}
 dialog p{color:var(--mute);margin:6px 0}
 nav.tabs{display:flex;gap:4px}
+header a.keys{color:var(--steel);font-size:13px}
 body.cams #grid,body.cams .lay{display:none}#cams{display:none;flex:1;min-height:0;grid-template-columns:250px minmax(0,1fr)}body.cams #cams{display:grid}
 #side{border-right:1px solid var(--line);overflow:auto;padding:10px}#side h3{font:600 13px Inter,sans-serif;color:var(--mute);margin:14px 4px 6px}#side h3:first-child{margin-top:2px}
 #side button.pick{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 8px;min-height:32px;border-radius:6px}#side button.pick:hover{background:var(--panel)}#side button.pick.on{background:var(--steel);color:#111}
@@ -65,10 +66,11 @@ body.cams #grid,body.cams .lay{display:none}#cams{display:none;flex:1;min-height
 </head>
 <body>
 <header>
-  <h1>Live GIS dashboard <small style="font:500 12px Inter,sans-serif;color:var(--mute)">v13</small></h1>
+  <h1>Live GIS dashboard <small style="font:500 12px Inter,sans-serif;color:var(--mute)">v14</small></h1>
   <nav class="tabs"><button id="tabMaps" class="on">Maps</button><button id="tabCams">Live cams</button></nav>
   <span class="lay" style="color:var(--mute)">Layout</span>
   <span class="lay"><button data-l="1">1</button> <button data-l="2">2</button> <button data-l="3">3</button> <button data-l="4">4</button></span>
+  <a class="keys" href="keys.html">Get your own keys</a>
   <button id="setBtn">Settings</button>
 </header>
 <div id="grid"></div>
@@ -87,6 +89,7 @@ body.cams #grid,body.cams .lay{display:none}#cams{display:none;flex:1;min-height
     <label for="home">Home location (lat, lon, zoom)</label>
     <input id="home" placeholder="39.5, -98.35, 7">
     <p>Or pan any map to your area and press "Set home" on its bar.</p>
+    <p id="sharedNote"></p>
     <label for="owm">OpenWeatherMap API key (optional: clouds, wind, temperature layers)</label>
     <input id="owm" placeholder="free key from openweathermap.org" autocomplete="off">
     <label for="windy">Windy Webcams API key (free: city and nature cams)</label>
@@ -95,6 +98,8 @@ body.cams #grid,body.cams .lay{display:none}#cams{display:none;flex:1;min-height
     <label for="firms">NASA FIRMS map key (free: wildfire layers)</label>
     <input id="firms" placeholder="32-character key" autocomplete="off">
     <p>Get one at <a style="color:var(--steel)" href="https://firms.modaps.eosdis.nasa.gov/api/map_key/" target="_blank" rel="noopener">firms.modaps.eosdis.nasa.gov/api/map_key</a> (just an email address).</p>
+    <label for="access">Access code (only if the site owner gave you one)</label>
+    <input id="access" placeholder="leave blank" autocomplete="off">
     <label for="firmsDays">Wildfire period</label>
     <select id="firmsDays" style="width:100%"><option value="24">Last 24 hours</option><option value="48">Last 48 hours</option><option value="72">Last 72 hours</option><option value="7">Last 7 days</option></select>
     <label for="flightInt">Flight refresh, seconds</label>
@@ -113,6 +118,9 @@ body.cams #grid,body.cams .lay{display:none}#cams{display:none;flex:1;min-height
 /* ---------- settings ---------- */
 const store={get(k,d){try{const v=localStorage.getItem('gisdash.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('gisdash.'+k,JSON.stringify(v))}catch(e){}}};
 const S={home:store.get('home',[39.5,-98.35,5]),owm:store.get('owm',''),flightInt:store.get('flightInt',20),firms:store.get('firms',''),windy:store.get('windy',''),firmsDays:store.get('firmsDays','24')};
+/* shared keys: the hosted site may hold its own keys as server secrets and use them for any key a visitor hasn't entered.
+   The page never sees them: it sends this placeholder and the site's helper swaps the real key in. */
+const SHARED='__SHARED__',SH={};const key=k=>S[k]||(SH[k]?SHARED:''),has=k=>!!key(k);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const yday=()=>{const d=new Date(Date.now()-864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 
@@ -245,7 +253,7 @@ function rainLayer(){let frames=[],layers=[],idx=0,anim=null,ctl=null;
   }})}
 /* US NEXRAD composite from Iowa Environmental Mesonet (updates every 5 min, full zoom) */
 function nexrad(){return refreshing(L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?_t='+Date.now(),{opacity:.7,zIndex:6,attribution:'NEXRAD via Iowa Environmental Mesonet'}),5)}
-function owm(layer){return refreshing(L.tileLayer(`https://tile.openweathermap.org/map/${layer}/{z}/{x}/{y}.png?appid=${encodeURIComponent(S.owm)}&_t=${Date.now()}`,{opacity:.8,zIndex:7,attribution:'&copy; OpenWeatherMap'}),10)}
+function owm(layer){return refreshing(L.tileLayer(S.owm?`https://tile.openweathermap.org/map/${layer}/{z}/{x}/{y}.png?appid=${encodeURIComponent(S.owm)}&_t=${Date.now()}`:`/shared/owm/${layer}/{z}/{x}/{y}.png?_t=${Date.now()}`,{opacity:.8,zIndex:7,attribution:'&copy; OpenWeatherMap'}),10)}
 
 /* ---------- SCIENCE / HAZARDS ---------- */
 function quakeLayer(){return new Poll({name:'Earthquakes',every:120,async load(g,map){
@@ -266,36 +274,21 @@ function alertLayer(){const col={Extreme:'#b0007a',Severe:'#e8251a',Moderate:'#f
 /* ---------- WILDFIRES (NASA FIRMS, free MAP_KEY) ---------- */
 /* Map layer: FIRMS WMS images (no CORS issues, whole world). Clickable layer: FIRMS area CSV for the visible box. */
 /* main FIRMS host (same one the clickable layer uses); 512-px images = 4x fewer requests against the key's transaction limit */
-function firmsWMS(){return refreshing(L.tileLayer.wms(`https://firms.modaps.eosdis.nasa.gov/mapserver/wms/fires/${encodeURIComponent(S.firms)}/`,
+function firmsWMS(){return refreshing(L.tileLayer.wms(S.firms?`https://firms.modaps.eosdis.nasa.gov/mapserver/wms/fires/${encodeURIComponent(S.firms)}/`:'/shared/firms-wms',
   {layers:'fires_viirs_'+S.firmsDays,format:'image/png',transparent:true,tileSize:512,zIndex:8,maxZoom:4,attribution:'Fires: NASA FIRMS'}),15)}
 /* the WMS images can't be filtered, so from zoom 5 the clickable layer (which hides industrial heat) takes over */
 function needKey(name,what){return new Poll({name,every:3600,async load(g,map){status(map,`${name}: add your free ${what} key in Settings, then the page reloads`)}})}
 function csvRows(txt){const [h,...r]=txt.trim().split(/\r?\n/),k=h.split(',');return r.map(l=>{const v=l.split(','),o={};k.forEach((n,i)=>o[n]=v[i]);return o})}
-/* Industrial heat (steel mills, coke works, refineries, gas flares) looks like fire to the satellite. FIRMS's archive
-   (about 3 months behind) labels those spots type 2 "static land source" / 3 "offshore"; live data has no such label.
-   So build a mask of those spots from 6 archive samples spread over a year, per 10° tile, cached for 30 days,
-   and hide live detections that land on (or next to) a masked ~1 km cell. */
-const ST_TILE=10,ST_DAYS=30,FK=()=>encodeURIComponent(S.firms),stMem={};let spEnd=null;
-async function firmsSpEnd(){if(spEnd)return spEnd;const c=store.get('firmsSpEnd',null);if(c&&Date.now()-c.at<864e5)return spEnd=c.end;
-  const t=await getText(`https://firms.modaps.eosdis.nasa.gov/api/data_availability/csv/${FK()}/VIIRS_NOAA20_SP`),m=t.match(/VIIRS_NOAA20_SP,[^,]*,(\d{4}-\d\d-\d\d)/);
-  if(!m)throw new Error('FIRMS archive dates unavailable');store.set('firmsSpEnd',{at:Date.now(),end:m[1]});return spEnd=m[1]}
-/* the first build of a big view is a few hundred small requests: run at most 6 at once */
-let stRun=0;const stQ=[];async function stGet(u){if(stRun>=6)await new Promise(r=>stQ.push(r));stRun++;try{return await getText(u)}finally{stRun--;stQ.shift()?.()}}
-function staticTile(ty,tx){const k=ty+'_'+tx;if(stMem[k])return stMem[k];
-  const c=store.get('firmsStatic.'+k,null);if(c&&Date.now()-c.at<ST_DAYS*864e5)return stMem[k]=Promise.resolve(new Set(c.cells));
-  return stMem[k]=buildStatic(ty,tx,k).catch(e=>{delete stMem[k];throw e})}
-async function buildStatic(ty,tx,k){
-  const end=Date.parse(await firmsSpEnd()+'T00:00:00Z'),area=[tx*ST_TILE,ty*ST_TILE,tx*ST_TILE+ST_TILE,ty*ST_TILE+ST_TILE].join(','),cells=new Set();
-  const dates=[0,1,2,3,4,5].map(i=>new Date(end-(4+i*60)*864e5).toISOString().slice(0,10));
-  await Promise.all(dates.flatMap(d=>['VIIRS_NOAA20_SP','VIIRS_NOAA21_SP'].map(async s=>{
-    const t=await stGet(`https://firms.modaps.eosdis.nasa.gov/api/area/csv/${FK()}/${s}/${area}/5/${d}`);
-    if(!/^latitude/.test(t))throw new Error('FIRMS says: '+t.trim().slice(0,90));
-    for(const r of csvRows(t))if(r.type==='2'||r.type==='3')cells.add(Math.round(r.latitude*100)+','+Math.round(r.longitude*100))})));
-  store.set('firmsStatic.'+k,{at:Date.now(),cells:[...cells]});return cells}
-async function staticMask(b){const f=x=>Math.floor(x/ST_TILE),jobs=[];
-  for(let ty=f(Math.max(-90,b.getSouth()));ty<=f(Math.min(89.99,b.getNorth()));ty++)for(let tx=f(Math.max(-180,b.getWest()));tx<=f(Math.min(179.99,b.getEast()));tx++)jobs.push(staticTile(ty,tx));
-  const sets=await Promise.all(jobs);return(lat,lon)=>{const a=Math.round(lat*100),o=Math.round(lon*100);
-    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const key=(a+i)+','+(o+j);if(sets.some(s=>s.has(key)))return true}return false}}
+/* Industrial heat (steel mills, coke works, refineries, gas flares) looks like fire to the satellite. FIRMS's archive labels
+   those spots type 2 "static land source" / 3 "offshore"; live data has no such label. tools/build_static_heat.py collects
+   them from a year of archive samples into static-heat.json, one small file the browser caches, so no visitor ever has to
+   query the archive. Live detections that land on (or next to) one of those ~1 km cells are hidden. */
+const FK=()=>encodeURIComponent(key('firms'));let stAll=null;
+function staticCells(){return stAll||(stAll=fetch('static-heat.json').then(r=>{if(!r.ok)throw new Error('list HTTP '+r.status);return r.json()})
+  .then(d=>{const s=new Set(),c=d.cells;for(let i=0;i<c.length;i+=2)s.add(c[i]+','+c[i+1]);return s}).catch(e=>{stAll=null;throw e}))}
+function nearStatic(set,lat,lon){const a=Math.round(lat*100),o=Math.round(lon*100);
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)if(set.has((a+i)+','+(o+j)))return true;return false}
+async function staticMask(){const set=await staticCells();return(lat,lon)=>nearStatic(set,lat,lon)}
 function firmsPoints(){let lastB=null,lastT=0;return new Poll({name:'Wildfires',every:900,onMove:true,async load(g,map){
   if(Math.round(map.getZoom())<5){g.clearLayers();lastB=null;status(map,'Wildfires: zoom in (level 5+) for clickable hotspots');return}
   /* fetch a box 50% bigger than the view; small pans inside it reuse the data instead of spending requests */
@@ -304,9 +297,9 @@ function firmsPoints(){let lastB=null,lastT=0;return new Poll({name:'Wildfires',
   const days=S.firmsDays==='7'?7:Math.ceil(+S.firmsDays/24);
   const srcs=['VIIRS_NOAA20_NRT','VIIRS_NOAA21_NRT','VIIRS_SNPP_NRT'];
   let isStatic=null,maskNote='';
-  if(!lastB)status(map,'Wildfires: loading (first visit to an area also maps known industrial heat sources)…');
-  try{isStatic=await staticMask(b)}catch(e){maskNote=' · industrial filter unavailable ('+(e.message||'error')+')';console.warn('FIRMS static mask',e)}
-  const res=await Promise.all(srcs.map(s=>getText(`https://firms.modaps.eosdis.nasa.gov/api/area/csv/${encodeURIComponent(S.firms)}/${s}/${area}/${days}`).then(t=>/^latitude/.test(t)?csvRows(t).map(r=>({...r,src:s})):Promise.reject(new Error('FIRMS says: '+t.trim().slice(0,90))))));
+  if(!lastB)status(map,'Wildfires: loading…');
+  try{isStatic=await staticMask()}catch(e){maskNote=' · industrial filter unavailable ('+(e.message||'error')+')';console.warn('FIRMS static mask',e)}
+  const res=await Promise.all(srcs.map(s=>getText(`https://firms.modaps.eosdis.nasa.gov/api/area/csv/${FK()}/${s}/${area}/${days}`).then(t=>/^latitude/.test(t)?csvRows(t).map(r=>({...r,src:s})):Promise.reject(new Error('FIRMS says: '+t.trim().slice(0,90)+(S.firms?'':' · the shared key may be at its limit: see Get your own keys'))))));
   lastB=b;lastT=Date.now();g.clearLayers();let n=0,hid=0;
   for(const r of res.flat()){const frp=+r.frp||0;
     if(isStatic&&isStatic(+r.latitude,+r.longitude)){hid++;continue}n++;
@@ -335,9 +328,9 @@ function auroraLayer(){let img=null,clk=null;return new Poll({name:'Aurora',ever
 }})}
 
 /* ---------- WEBCAMS (Windy Webcams API v3, free key) ---------- */
-async function windy(q){if(!S.windy)throw new Error('add a Windy key in Settings');await ready;
+async function windy(q){if(!has('windy'))throw new Error('add a Windy key in Settings');await ready;const wk=key('windy');
   const u='https://api.windy.com/webcams/api/v3/webcams?'+q;
-  const r=PROXY?await fetch('/proxy?url='+encodeURIComponent(u)+'&wk='+encodeURIComponent(S.windy)):await fetch(u,{headers:{'x-windy-api-key':S.windy}});
+  const r=PROXY?await fetch('/proxy?url='+encodeURIComponent(u)+'&wk='+encodeURIComponent(wk)):await fetch(u,{headers:{'x-windy-api-key':wk}});
   if(!r.ok)throw new Error('Windy HTTP '+r.status);return r.json()}
 const camById={};
 const embed=(p,k)=>{const v=p?.[k];return typeof v==='string'?v:(v&&v.available!==false?(v.embed||v.link||null):null)};
@@ -376,12 +369,9 @@ function cmems(layer,style,title,refreshMin,opts={}){const q=`LAYER=${encodeURIC
     `<b>${esc(title)}</b>`+(opts.key===false?'':`<img class="v" alt="Colour key" loading="lazy" src="https://wmts.marine.copernicus.eu/teroWmts?SERVICE=WMTS&REQUEST=GetLegend&${q}&FORMAT=image%2Fsvg%2Bxml">`))}
 /* the spots the wildfire filter hides, drawn on their own: neighbouring ~1 km cells are merged into one site */
 function industryLayer(){return withLegend(new Poll({name:'Industrial heat sites',every:3600,onMove:true,async load(g,map){
-  if(Math.round(map.getZoom())<5){g.clearLayers();status(map,'Industrial heat sites: zoom in (level 5+) to load');return}
-  const b=map.getBounds(),f=x=>Math.floor(x/ST_TILE),jobs=[];
-  for(let ty=f(Math.max(-90,b.getSouth()));ty<=f(Math.min(89.99,b.getNorth()));ty++)for(let tx=f(Math.max(-180,b.getWest()));tx<=f(Math.min(179.99,b.getEast()));tx++)jobs.push(staticTile(ty,tx));
-  status(map,'Industrial heat sites: loading (first visit to an area takes a few seconds)…');
-  const sets=await Promise.all(jobs),has=k=>sets.some(s=>s.has(k)),seen=new Set();g.clearLayers();let n=0;
-  for(const s of sets)for(const key of s){if(seen.has(key))continue;seen.add(key);const stack=[key],cells=[];
+  if(Math.round(map.getZoom())<3){g.clearLayers();status(map,'Industrial heat sites: zoom in (level 3+) to load');return}
+  const b=map.getBounds(),set=await staticCells(),has=k=>set.has(k),seen=new Set();g.clearLayers();let n=0;
+  for(const key of set){if(seen.has(key))continue;const[ka,ko]=key.split(',').map(Number);if(!b.contains([ka/100,ko/100]))continue;seen.add(key);const stack=[key],cells=[];
     while(stack.length){const k=stack.pop();cells.push(k);const[a,o]=k.split(',').map(Number);
       for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const nk=(a+i)+','+(o+j);if(!seen.has(nk)&&has(nk)){seen.add(nk);stack.push(nk)}}}
     const lat=cells.reduce((t,k)=>t+ +k.split(',')[0],0)/cells.length/100,lon=cells.reduce((t,k)=>t+ +k.split(',')[1],0)/cells.length/100;
@@ -412,7 +402,7 @@ const OVERLAYS={
   'Pollution: sulfur dioxide (SO₂)':()=>gibsOv('OMI_SO2_Planetary_Boundary_Layer',yday(),6,'OMI_SO2_Planetary_Boundary_Layer','Sulfur dioxide near the ground, yesterday (OMI): coal plants, smelters, volcanoes'),
   'Pollution: carbon monoxide (CO)':()=>gibsOv('AIRS_L2_Carbon_Monoxide_500hPa_Volume_Mixing_Ratio_Day',yday(),6,'AIRS_Carbon_Monoxide_Volume_Mixing_Ratio','Carbon monoxide, yesterday (AIRS): fires and burning fuel'),
   'Pollution: smoke, dust & haze (aerosols)':()=>gibsOv('MODIS_Combined_Value_Added_AOD',yday(),6,'MODIS_Combined_Value_Added_AOD','Aerosol optical depth, yesterday (MODIS): higher = hazier air'),
-  'Pollution: industrial heat sites':()=>S.firms?industryLayer():needKey('Industrial heat sites','NASA FIRMS'),
+  'Pollution: industrial heat sites':industryLayer,
   /* land, vegetation, snow & ice */
   'Land cover (forest, desert, ice…)':()=>gibsOv('MODIS_Combined_L3_IGBP_Land_Cover_Type_Annual','default',8,'MODIS_IGBP_Land_Cover_Type','Land cover type, latest year (MODIS)',.75),
   'Vegetation greenness (NDVI)':()=>gibsOv('VIIRS_NOAA20_NDVI_8Day','default',8,'MODIS_NDVI','Vegetation greenness, last 8 days (VIIRS): brown = desert or drought, green = lush'),
@@ -428,9 +418,11 @@ const OVERLAYS={
   'Ocean: wave height':()=>cmems('GLOBAL_ANALYSISFORECAST_WAV_001_027/cmems_mod_glo_wav_anfc_0.083deg_PT3H-i_202411/VHM0','cmap:amp','Significant wave height, m, current 3-hour forecast (Copernicus Marine)',60),
   'Ocean: chlorophyll (plankton)':()=>gibsOv('VIIRS_NOAA20_Chlorophyll_a',yday(),7,'VIIRS_Chlorophyll','Chlorophyll, yesterday (VIIRS): plankton and algae blooms; gaps are clouds')
 };
-OVERLAYS['Webcams (Windy)']=S.windy?camLayer:()=>needKey('Webcams','Windy Webcams');
-Object.assign(OVERLAYS,S.firms?{'Wildfires (map)':firmsWMS,'Wildfires (clickable)':firmsPoints}:{'Wildfires (map)':()=>needKey('Wildfires','NASA FIRMS'),'Wildfires (clickable)':()=>needKey('Wildfires','NASA FIRMS')});
-if(S.owm){Object.assign(OVERLAYS,{'OWM clouds':()=>owm('clouds_new'),'OWM precipitation':()=>owm('precipitation_new'),'OWM wind':()=>owm('wind_new'),'OWM temperature':()=>owm('temp_new')})}
+/* layers that need a key: decided once the shared keys (if any) are known, just before the maps are built */
+function applyKeyed(){
+OVERLAYS['Webcams (Windy)']=has('windy')?camLayer:()=>needKey('Webcams','Windy Webcams');
+Object.assign(OVERLAYS,has('firms')?{'Wildfires (map)':firmsWMS,'Wildfires (clickable)':firmsPoints}:{'Wildfires (map)':()=>needKey('Wildfires','NASA FIRMS'),'Wildfires (clickable)':()=>needKey('Wildfires','NASA FIRMS')});
+if(has('owm')){Object.assign(OVERLAYS,{'OWM clouds':()=>owm('clouds_new'),'OWM precipitation':()=>owm('precipitation_new'),'OWM wind':()=>owm('wind_new'),'OWM temperature':()=>owm('temp_new')})}}
 
 /* ---------- presets ---------- */
 const PRESETS={
@@ -484,9 +476,10 @@ window.addEventListener('resize',()=>maps.forEach(m=>m.invalidateSize()));
 /* settings dialog */
 const dlg=document.getElementById('dlg');
 const $=id=>document.getElementById(id);
-document.getElementById('setBtn').onclick=()=>{$('home').value=S.home.join(', ');$('owm').value=S.owm;$('flightInt').value=S.flightInt;$('firms').value=S.firms;$('windy').value=S.windy;$('firmsDays').value=S.firmsDays;dlg.showModal()};
+document.getElementById('setBtn').onclick=()=>{$('home').value=S.home.join(', ');$('owm').value=S.owm;$('flightInt').value=S.flightInt;$('firms').value=S.firms;$('windy').value=S.windy;$('firmsDays').value=S.firmsDays;$('access').value=accessCode();dlg.showModal()};
 document.getElementById('saveSet').onclick=()=>{const p=$('home').value.split(',').map(Number);if(p.length>=2&&p.every(isFinite))S.home=[p[0],p[1],p[2]||7];
   S.owm=$('owm').value.trim();S.flightInt=Math.max(10,+$('flightInt').value||20);store.set('home',S.home);store.set('owm',S.owm);store.set('flightInt',S.flightInt);store.set('firms',$('firms').value.trim());store.set('windy',$('windy').value.trim());store.set('firmsDays',$('firmsDays').value);
+  setAccess($('access').value.trim());
   const code=$('impCode').value.trim();if(code){try{const c=JSON.parse(decodeURIComponent(escape(atob(code))));for(const k of CFG_KEYS)if(c[k]!=null)store.set(k,c[k])}catch(e){}}
   saveCfg().finally(()=>location.reload())};
 const CFG_KEYS=['owm','firms','windy','firmsDays','home','flightInt'];
@@ -497,7 +490,13 @@ $('expBtn').onclick=async()=>{const code=btoa(unescape(encodeURIComponent(JSON.s
   catch(e){$('impCode').value=code;$('impCode').select();$('cfgNote').textContent='Copy the code from the box above (Ctrl+C). It contains your API keys.'}};
 ready.then(()=>{if(PROXY)$('cfgNote').textContent='Keys are also saved in settings.json next to serve.py, so they come back even if this browser forgets them.'});
 
-build();
+/* access code for the shared keys, if the owner limits them to a few people: kept in a cookie so map images carry it too */
+function accessCode(){const m=document.cookie.match(/(?:^|; )gd_access=([^;]*)/);return m?decodeURIComponent(m[1]):''}
+function setAccess(v){document.cookie=v?`gd_access=${encodeURIComponent(v)}; Path=/; Max-Age=31536000; SameSite=Strict${location.protocol==='https:'?'; Secure':''}`:'gd_access=; Path=/; Max-Age=0'}
+async function loadShared(){if(!PROXY)return;try{const r=await fetch('/proxy/shared',{signal:TO()});if(!r.ok)return;Object.assign(SH,await r.json())}catch(e){}}
+function sharedNote(){const on=['firms','owm','windy'].filter(k=>SH[k]===true&&!S[k]),names={firms:'NASA FIRMS',owm:'OpenWeatherMap',windy:'Windy Webcams'};
+  $('sharedNote').innerHTML=on.length?`This site is lending you its own keys for ${on.map(k=>names[k]).join(', ')}. They can be limited or removed at any time, so <a style="color:var(--steel)" href="keys.html">get your own keys</a> (free) and paste them below. Your own keys always take priority.`:'Keys are free: <a style="color:var(--steel)" href="keys.html">how to get your own</a>.'}
+ready.then(loadShared).finally(()=>{applyKeyed();sharedNote();build()});
 
 /* ================= LIVE CAMS TAB ================= */
 const CITIES=[['New York',40.758,-73.985],['London',51.507,-0.128],['Paris',48.857,2.352],['Tokyo',35.68,139.76],['Venice',45.438,12.336],['Rome',41.9,12.496],
@@ -558,7 +557,7 @@ const Cams={sel:store.get('camSel','space'),area:store.get('camArea','world'),mi
         this.cards(list.filter(x=>x.img||x.src));return}
       if(k==='mine'){this.head('My YouTube streams','Paste a link to any YouTube live stream on the left. Saved in this browser.');
         this.cards(this.mine.map((m,i)=>({title:m.title,note:m.link,src:m.src,yt:1,rm:i,thumbFrame:null,img:(m.src.match(/embed\/([\w-]{11})/)||[])[1]?`https://i.ytimg.com/vi/${m.src.match(/embed\/([\w-]{11})/)[1]}/hqdefault.jpg`:null})));return}
-      if(!S.windy){this.head('Webcams','Add your free Windy Webcams key in Settings to browse cameras here.');$('camGrid').innerHTML='<p class="empty">Get a key at api.windy.com/keys, paste it into Settings, and this list fills in.</p>';return}
+      if(!has('windy')){this.head('Webcams','Add your free Windy Webcams key in Settings to browse cameras here.');$('camGrid').innerHTML='<p class="empty">Get a key at api.windy.com/keys, paste it into Settings, and this list fills in.</p>';return}
       let q,title;
       if(k==='home'){q=`nearby=${S.home[0]},${S.home[1]},50`;title='Near my home'}
       else if(k.startsWith('city:')){const c=CITIES.find(c=>'city:'+c[0]===k);q=`nearby=${c[1]},${c[2]},30`;title=c[0]}

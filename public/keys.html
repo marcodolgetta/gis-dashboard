@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get your own keys · Live GIS dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#16191c;--panel:#20252a;--line:#333a41;--ink:#e9edf0;--mute:#98a2ab;--red:#e8251a;--steel:#d5dbe0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 20px 64px}
+h1{font:600 30px/1.15 "Inter Tight",Inter,sans-serif;margin:8px 0 12px}
+h2{font:600 20px/1.25 "Inter Tight",Inter,sans-serif;margin:0 0 8px}
+a{color:var(--steel)}a:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.back{font-size:14px;color:var(--mute)}
+.lede{color:var(--mute);margin:0 0 24px}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--steel);border-radius:6px;padding:12px 16px;margin:0 0 28px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin:0 0 16px}
+section p{margin:0 0 10px}
+ol{margin:0 0 10px;padding-left:22px}li{margin:4px 0}
+.for{color:var(--mute);font-size:14px;margin:0 0 10px}
+.btn{display:inline-block;margin-top:4px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;text-decoration:none;font-size:14px}
+.btn:hover{border-color:var(--mute)}
+h3{font:500 16px Inter,sans-serif;margin:28px 0 6px}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./">← Back to the dashboard</a>
+  <h1>Get your own keys</h1>
+  <p class="lede">Most of the dashboard needs no key at all. Three data sources ask each user for a free key: the wildfire layers, the Live cams tab, and the OpenWeatherMap weather layers. Each key takes a few minutes to get.</p>
+
+  <div class="note">For now this site lends visitors its own keys, so those layers work straight away. They're shared by everyone and have daily limits, and they may be limited or switched off at any time. With your own keys the layers keep working no matter what. Your own key always takes priority over the shared one.</div>
+
+  <section>
+    <h2>NASA FIRMS map key</h2>
+    <p class="for">For: Wildfires (map and clickable)</p>
+    <ol>
+      <li>Open the FIRMS map key page and enter your email address.</li>
+      <li>NASA emails you a 32-character key within a few minutes.</li>
+      <li>Paste it into <b>Settings → NASA FIRMS map key</b> on the dashboard and press <b>Save</b>.</li>
+    </ol>
+    <a class="btn" href="https://firms.modaps.eosdis.nasa.gov/api/map_key/" target="_blank" rel="noopener">Get a FIRMS key ↗</a>
+  </section>
+
+  <section>
+    <h2>Windy Webcams key</h2>
+    <p class="for">For: the Live cams tab and the Webcams map layer</p>
+    <ol>
+      <li>Sign in or create a free account on Windy's API page.</li>
+      <li>Create a new key and choose the <b>Webcams API</b>.</li>
+      <li>Paste it into <b>Settings → Windy Webcams API key</b> and press <b>Save</b>.</li>
+    </ol>
+    <a class="btn" href="https://api.windy.com/keys" target="_blank" rel="noopener">Get a Windy key ↗</a>
+  </section>
+
+  <section>
+    <h2>OpenWeatherMap key</h2>
+    <p class="for">For: OWM clouds, precipitation, wind and temperature layers</p>
+    <ol>
+      <li>Create a free OpenWeatherMap account and confirm your email.</li>
+      <li>Open <b>API keys</b> in your account: a default key is already there.</li>
+      <li>Paste it into <b>Settings → OpenWeatherMap API key</b> and press <b>Save</b>. A brand-new key can take a couple of hours to start working.</li>
+    </ol>
+    <a class="btn" href="https://home.openweathermap.org/users/sign_up" target="_blank" rel="noopener">Sign up ↗</a>
+    <a class="btn" href="https://home.openweathermap.org/api_keys" target="_blank" rel="noopener">Your API keys ↗</a>
+  </section>
+
+  <h3>Where your keys go</h3>
+  <p>Keys you enter are saved in your own browser, not on this site. When the dashboard needs data, your key travels with that request, through the site's helper, to the data provider. This site doesn't store or log it.</p>
+
+  <h3>Using the dashboard in another browser</h3>
+  <p>In <b>Settings</b>, press <b>Copy my code</b> and paste the code into Settings on the other browser. The code contains your keys, so treat it like a password.</p>
+
+  <h3>Access code</h3>
+  <p>If the shared keys are ever limited to a few people, the site owner may give you an access code. Enter it in <b>Settings → Access code</b>. If you weren't given one, leave that box blank.</p>
+</main>
+</body>
+</html>

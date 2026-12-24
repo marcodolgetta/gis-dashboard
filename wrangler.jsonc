@@ -1,5 +1,5 @@
 {
-  // Cloudflare Worker: serves ./public and runs src/worker.js for /proxy routes.
+  // Cloudflare Worker: serves ./public and runs src/worker.js for /proxy and /shared routes.
   // Deployed automatically by Cloudflare Workers Builds on every push to main.
   "name": "gis-dashboard",
   "main": "src/worker.js",
@@ -7,6 +7,11 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/proxy", "/proxy/*"]
+    "run_worker_first": ["/proxy", "/proxy/*", "/shared/*"]
+  },
+  "vars": {
+    // Who may use the site's shared keys (secrets FIRMS_KEY, OWM_KEY, WINDY_KEY, set in the Cloudflare dashboard):
+    // "open" = everyone, "codes" = only visitors with a code from the LEGACY_CODES secret, "off" = nobody.
+    "SHARED_ACCESS": "open"
   }
 }
